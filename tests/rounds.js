@@ -6,7 +6,8 @@ const as = (id, b) => post({ token: TOK[id], ...b });
 const sse = (q, cb) => http.get(BASE + '/events?' + q, res => { let buf = ''; res.on('data', c => { buf += c; let i; while ((i = buf.indexOf('\n\n')) >= 0) { const ev = buf.slice(0, i); buf = buf.slice(i + 2); const m = ev.match(/^data: (.*)$/m); if (m) { const o = JSON.parse(m[1]); if (o.phase || o.noRoom) cb(o); } } }); });
 const wait = ms => new Promise(r => setTimeout(r, ms));
 const assert = (c, m) => { console.log((c ? 'ok: ' : 'FAIL: ') + m); if (!c) process.exitCode = 1; };
-const ROUND_OF = { drawing: 'drawing', drawReveal: 'drawing', items: 'items', itemsDone: 'items', scene: 'scene', sceneReveal: 'scene', emoji: 'emoji', emojiReveal: 'emoji', review: 'review', reviewReveal: 'review', auction: 'auction', auctionReveal: 'auction', horoscope: 'horoscope', horoscopeReveal: 'horoscope', ads: 'ads', adsReveal: 'ads', headline: 'headline', headlineReveal: 'headline' };
+const RN = new Set(['drawing','items','scene','emoji','press']);
+const ROUND_OF = { drawing: 'drawing', drawReveal: 'drawing', items: 'items', itemsDone: 'items', scene: 'scene', sceneReveal: 'scene', emoji: 'emoji', emojiReveal: 'emoji', review: 'press', reviewReveal: 'press', horoscope: 'press', horoscopeReveal: 'press', ads: 'press', adsReveal: 'press', headline: 'press', headlineReveal: 'press' };
 (async () => {
   const c = await post({ action: 'create', name: 'Іван', used: [] }); ROOM = c.room; TOK[c.id] = c.token; sse(`room=${ROOM}&t=${c.token}`, v => V[c.id] = v);
   const ids = [c.id];
@@ -29,14 +30,14 @@ const ROUND_OF = { drawing: 'drawing', drawReveal: 'drawing', items: 'items', it
   const games = [];
   for (let g = 0; g < 6; g++) {
     const seq = await playGame();
-    const ok = seq.length === 7 && seq[0] === 'roles' && seq[1] === 'names' && seq[2] === 'namesReveal' && ROUND_OF[seq[3]] && seq[4] === 'questions' && ROUND_OF[seq[5]] && seq[6] === undefined || false;
+    const ok = seq.length === 7 && seq[0] === 'roles' && seq[1] === 'names' && seq[2] === 'namesReveal' && RN.has(seq[3]) && seq[4] === 'questions' && RN.has(seq[5]) && seq[6] === undefined || false;
     const r1 = seq[3], r2 = seq[5];
-    assert(seq[1] === 'names' && seq[2] === 'namesReveal' && ROUND_OF[r1] && seq[4] === 'questions' && ROUND_OF[r2] && seq.length === 6 && r1 !== r2, `партія ${g + 1}: ${seq.slice(1).join(' → ')} → голосування`);
+    assert(seq[1] === 'names' && seq[2] === 'namesReveal' && RN.has(r1) && seq[4] === 'questions' && RN.has(r2) && seq.length === 6 && r1 !== r2, `партія ${g + 1}: ${seq.slice(1).join(' → ')} → голосування`);
     games.push([r1, r2]);
   }
   for (let g = 1; g < games.length; g++) assert(!games[g].some(r => games[g - 1].includes(r)), `партія ${g + 1} не повторює раунди попередньої`);
   // лише один увімкнений — стоїть перед голосуванням
-  await as(host, { action: 'settings', settings: { drawing: false, items: false, scene: false, emoji: true, review: false, auction: false, horoscope: false, ads: false, headline: false } });
+  await as(host, { action: 'settings', settings: { drawing: false, items: false, scene: false, emoji: true, press: false } });
   const one = await playGame();
   assert(one[3] === 'questions' && one[4] === 'emoji', 'один раунд — перед голосуванням: ' + one.slice(1).join(' → '));
   await as(host, { action: 'settings', settings: { emoji: false } });

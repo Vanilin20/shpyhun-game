@@ -80,6 +80,27 @@ function joinLink() {
   return base + '?r=' + st.code;
 }
 
+// ---------- дошка доказів: збираємо все, що відкрилося за партію ----------
+let EV = { game: '' };
+const hashStr = t => [...t].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 0);
+function collect(s) {
+  if (EV.game !== s.game) EV = { game: s.game, emo: {}, item: {}, word: {}, img: {}, yn: null, sc: null };
+  if (s.emojis) Object.assign(EV.emo, s.emojis);
+  if (s.items) s.items.forEach(i => { if (i.by) EV.item[i.by] = i.e + ' ' + i.n; });
+  if (s.words) Object.assign(EV.word, s.words);
+  if (s.drawings) Object.entries(s.drawings).forEach(([k, v]) => { if (v) EV.img[k] = v; });
+  if (s.scenes) Object.entries(s.scenes).forEach(([k, v]) => { if (v && !EV.img[k]) EV.img[k] = v; });
+}
+function board(s) {
+  const ps = s.players.filter(p => !p.left);
+  const rows = ps.map(p => {
+    const bits = [EV.emo[p.id] && `<span class="ev-emo">${esc(EV.emo[p.id])}</span>`, EV.item[p.id] && `<span>${esc(EV.item[p.id])}</span>`, EV.word[p.id] && `<span>«${esc(EV.word[p.id])}»</span>`].filter(Boolean).join('');
+    return `<div class="ev-row ${p.alive ? '' : 'off'}">${EV.img[p.id] ? `<img src="${EV.img[p.id]}" alt="" data-zoom>` : av(p)}<div><b>${esc(dn(p))}</b>${bits ? `<div class="ev-bits">${bits}</div>` : ''}</div></div>`;
+  }).join('');
+  return `<aside class="evidence"><div class="sec-head"><span>Дошка доказів</span></div>${rows}</aside>`;
+}
+const split = html => `<div class="tv-split"><div class="tv-mainc">${html}</div>${board(st)}</div>`;
+
 function view() {
   const s = st, cur = s.order ? s.order[s.idx] : null;
   switch (s.phase) {
@@ -94,7 +115,7 @@ function view() {
         </div>
         <div style="display:grid;gap:18px;align-content:start">
           <h1 class="headline left">${ransom('Збір товариства', 46)}<small>Скануйте QR і заходьте. ${s.spies > 1 ? `У грі буде <b class="acc">${s.spies === 3 ? 'три' : 'два'} шпигуни</b>.` : 'Від 3 до 12 гравців, від 7 — два шпигуни, від 9 — три.'}</small></h1>
-          <section class="present"><div class="sec-head"><span>Присутні · ${s.players.length} з ${s.maxPlayers}</span></div>
+          <section class="present"><div class="sec-head"><span>Присутні · ${s.players.length} / ${s.maxPlayers}</span></div>
           <div class="plist cols">${s.players.length ? s.players.map((p, i) => `
             <div class="prow ${p.online ? '' : 'off'}" style="--i:${i}">${av(p)}<span class="nm">${esc(p.name)}</span><span class="lead"></span>${p.id === s.hostId ? '<span class="tag">♛ редактор</span>' : ''}
             ${s.amHost ? `<button class="x" data-kick="${p.id}" aria-label="Прибрати">${ICON.close}</button>` : ''}</div>`).join('') : '<p class="fine">Поки нікого… Чекаємо перших агентів.</p>'}</div></section>
@@ -105,16 +126,20 @@ function view() {
         </div></div>`;
     }
     case 'roles': return `<div class="tv-wait"><span class="stamp big">Цілком таємно</span><h1 class="headline">${ransom('Секретно!', 64)}<span>Пакет доставлено</span><small>Натисніть і тримайте вирізку на телефоні. Не показуйте сусідам.</small></h1></div>`;
-    case 'names': return `${R.phaseTag(s, `Імена · ${Math.min(s.idx + 1, s.order.length)} з ${s.order.length}`)}<h1>Хто ви сьогодні?</h1>
+    case 'names': return `${R.phaseTag(s, `Імена · ${Math.min(s.idx + 1, s.order.length)} / ${s.order.length}`)}<h1>Хто ви сьогодні?</h1>
       <div style="max-width:800px;width:100%;margin:0 auto">${R.namelist(s)}</div>`;
     case 'namesReveal': return `${R.phaseTag(s)}<h1>Хто тут зібрався?</h1>${R.names(s)}`;
-    case 'questions': return `${R.phaseTag(s, `Допит · ${s.idx + 1} з ${s.order.length}`)}${R.pauseBanner(s)}${R.duel(s)}
-      ${s.settings.remote ? (R.qa(s) ? `<div style="max-width:900px;width:100%;margin:0 auto">${R.qa(s)}</div>` : '<p class="muted center" style="font-size:20px">Пишеться питання…</p>') : '<p class="muted center" style="font-size:20px">Питання й відповідь — уголос. До 2 хвилин.</p>'}${R.order(s)}`;
+    case 'questions': {
+      const idea = QIDEAS[(hashStr(s.game || '') + (s.qi || 0) * 7 + s.idx) % QIDEAS.length];
+      const qa = s.settings.remote ? (R.qa(s) ? `<div class="tv-qa">${R.qa(s)}</div>` : '<p class="tv-qa-wait">Пишеться питання…</p>')
+        : `<div class="tv-qa"><p class="tv-qa-wait">Питання й відповідь — уголос</p><div class="idea"><span>Якщо бракує ідей</span>«${esc(idea)}»</div></div>`;
+      return split(`${R.phaseTag(s, `Допит · ${s.idx + 1} / ${s.order.length}`)}${R.pauseBanner(s)}${R.duel(s)}${qa}${R.order(s)}`);
+    }
     case 'drawing': return `<div class="tv-wait"><h1 class="headline">${ransom('Художники', 64)}<span>Малюємо локацію</span><small>Потім усі малюнки з'являться тут.</small></h1></div>`;
     case 'drawReveal': return `${R.phaseTag(s)}<h1>Галерея доказів</h1>${R.gallery(s)}`;
     case 'items': {
       const it = s.items.find(x => x.by === cur && s.stage === 'explain');
-      return `${R.phaseTag(s, `Предмети · ${s.idx + 1} з ${s.order.length}`)}
+      return `${R.phaseTag(s, `Предмети · ${s.idx + 1} / ${s.order.length}`)}
         <h1>${it ? `${esc(dn(P(cur)))}: ${it.e} ${esc(it.n)}` : `${esc(dn(P(cur)))} обирає предмет`}</h1>
         ${it ? '<p class="muted" style="font-size:20px">Як це пов\'язано з локацією? До 2 хвилин.</p>' : ''}${R.items(s, { current: it ? s.items.indexOf(it) : -1 })}`;
     }
@@ -122,8 +147,6 @@ function view() {
     case 'emoji': return `<div class="tv-wait"><h1 class="headline">${ransom('Три емодзі', 64)}<span>Шифровка дня</span><small>Кожен описує локацію трьома емодзі. Потім усі з'являться тут.</small></h1></div>`;
     case 'emojiReveal': return `${R.phaseTag(s)}<h1>Хто що ввів</h1>${R.words(s, 'emojis', 'emo')}`;
     case 'review': return `<div class="tv-wait"><h1 class="headline">${ransom('Відгуки', 64)}<span>Оцініть місце</span><small>Кожен пише відгук і ставить зірки, не називаючи локацію. Потім усі відгуки з'являться тут.</small></h1></div>`;
-    case 'auction': return `<div class="tv-wait"><h1 class="headline">${ransom('Аукціон', 64)}<span>100 монет на 6 лотів</span><small>Ставте таємно на те, що потрібне в цій локації. Потім з'явиться таблиця ставок.</small></h1></div><div class="lots-tv">${s.lots.map(l => `<span><i>${l.e}</i>${esc(l.n)}</span>`).join('')}</div>`;
-    case 'auctionReveal': return `${R.phaseTag(s)}<h1>Таблиця ставок</h1>${R.auction(s)}`;
     case 'horoscope': return `<div class="tv-wait"><h1 class="headline">${ransom('Гороскоп', 64)}<span>Зірки кажуть</span><small>Кожен пише прогноз для відвідувачів цього місця. Потім усі прогнози з'являться тут.</small></h1></div>`;
     case 'ads': return `<div class="tv-wait"><h1 class="headline">${ransom('Оголошення', 64)}<span>Дрібна реклама</span><small>Кожен пише оголошення від імені цього місця: продам, шукаю, загубилось.</small></h1></div>`;
     case 'headline': return `<div class="tv-wait"><h1 class="headline">${ransom('Шпальта', 64)}<span>Заголовок дня</span><small>Кожен пише новинний заголовок про те, що сталося тут сьогодні.</small></h1></div>`;
@@ -133,9 +156,9 @@ function view() {
     case 'headlineReveal': return `${R.phaseTag(s)}<h1>Головні новини дня</h1>${R.fav(s, 'headline')}`;
     case 'scene': return `<div class="tv-wait"><h1 class="headline">${ransom('Колаж', 64)}<span>Складаємо сцени</span><small>Кожен складає місце з 1–5 наліпок. Потім усі сцени з'являться тут.</small></h1></div>`;
     case 'sceneReveal': return `${R.phaseTag(s)}<h1>Сцени</h1>${R.gallery(s, 'scenes')}`;
-    case 'vote': return `${R.phaseTag(s, 'Голосування № ' + (s.voteNo || 1))}${s.notice ? `<div class="banner">${esc(s.notice)}</div>` : ''}${R.needNote(s)}
+    case 'vote': return split(`${R.phaseTag(s, 'Голосування № ' + (s.voteNo || 1))}${s.notice ? `<div class="banner">${esc(s.notice)}</div>` : ''}${R.needNote(s)}
       <div class="wanted-head"><span class="kicker">★ ★ ★ Увага ★ ★ ★</span><h1>${ransom('Розшукується', 56)}</h1><span class="deck-line">шпигун · голосуйте на телефонах</span></div>
-      <div class="wanted-grid">${R.alive(s).filter(p => !s.cands || s.cands.includes(p.id)).map((p, i) => R.poster(s, p, { i })).join('')}</div>`;
+      <div class="wanted-grid">${R.alive(s).filter(p => !s.cands || s.cands.includes(p.id)).map((p, i) => R.poster(s, p, { i })).join('')}</div>`);
     case 'voteResult': return `${R.phaseTag(s, 'Вирок')}<div class="verdict-out">${R.outs(s)}<p class="deck-line">Хто вони насправді — редакція повідомить пізніше.</p></div>
         <div style="max-width:760px;width:100%;margin:0 auto">${R.bars(s)}</div>`;
     case 'guess': return `<div class="tv-wait"><span class="stamp big">Шанс шпигуна</span><h1 class="headline">${ransom('Тиша в залі', 60)}<span>Шпигун говорить</span></h1>
@@ -143,22 +166,22 @@ function view() {
     case 'verdict': return `<div class="tv-wait"><h1 class="headline"><span>Шпигун каже:</span></h1>
       <div class="paper clip telegram"><div class="lbl">Телеграма</div><div class="val">«${esc(s.guess)}» стоп</div></div>
       <p class="deck-line">Мирні вирішують на телефонах, чи це правильно.</p></div>`;
-    case 'words': return `<div class="tv-wait">${s.notice ? `<div class="banner">${esc(s.notice)}</div>` : ''}<h1 class="headline">${ransom('Одне слово', 64)}<span>Остання колонка</span><small>Кожен пише одне слово про локацію.</small></h1></div>`;
+    case 'words': return split(`<div class="tv-wait">${s.notice ? `<div class="banner">${esc(s.notice)}</div>` : ''}<h1 class="headline">${ransom('Одне слово', 64)}<span>Остання колонка</span><small>Кожен пише одне слово про локацію.</small></h1></div>`);
     case 'wordsReveal': return `${R.phaseTag(s)}<h1>Слова на стіл</h1>${R.words(s)}`;
     case 'end': { const e = s.end, spyWon = e.winner === 'spy';
-      return `${R.front(s)}<div class="tv-end2">${R.scores(s)}${R.votes(s)}</div>`; }
+      return `<div class="tv-endgrid"><div>${R.front(s)}</div><div class="tv-end2">${R.scores(s)}${R.votes(s)}</div></div>`; }
   }
   return '';
 }
 
-const REVEAL = ['namesReveal', 'drawReveal', 'itemsDone', 'emojiReveal', 'sceneReveal', 'reviewReveal', 'auctionReveal', 'horoscopeReveal', 'adsReveal', 'headlineReveal', 'voteResult', 'wordsReveal'];
+const REVEAL = ['namesReveal', 'drawReveal', 'itemsDone', 'emojiReveal', 'sceneReveal', 'reviewReveal', 'horoscopeReveal', 'adsReveal', 'headlineReveal', 'voteResult', 'wordsReveal'];
 function actions() {
   if (!st.amHost) return '';
   if (st.phase === 'lobby') { const n = st.players.filter(p => p.online).length; return `<button class="btn primary" data-host="start" ${n < 3 ? 'disabled' : ''}><span class="star">☞</span>Відкрити засідання · ${n}</button>`; }
   if (st.phase === 'end') return `<button class="btn" data-host="lobby">У лобі</button><button class="btn primary" data-host="start"><span class="star">★</span>Новий номер</button>`;
   if (REVEAL.includes(st.phase)) return `<button class="btn primary" data-host="next">Далі →</button>`;
   if (st.phase === 'verdict') return '';
-  return `${['questions', 'items'].includes(st.phase) && st.stage !== 'pick' ? R.hostCtl(st) : ''}<button class="btn ghost red small" data-host="next">${['questions', 'items', 'names'].includes(st.phase) ? 'Пропустити хід' : 'Не чекати'}</button>`;
+  return `${['questions', 'items'].includes(st.phase) && st.stage !== 'pick' ? R.hostCtl(st) : ''}<button class="btn ghost small skip" data-host="next">${['questions', 'items', 'names'].includes(st.phase) ? 'Наступний хід →' : 'Далі без них →'}</button>`;
 }
 
 function render() {
@@ -172,7 +195,8 @@ function render() {
     lastKey = key;
     const pk = s.game + s.phase + (s.stage || '');
     const fresh = pk !== lastPhaseKey; lastPhaseKey = pk;
-    $('#main').innerHTML = `<div class="screen-in page-${s.phase}">${view()}</div>`;
+    collect(s);
+    $('#main').innerHTML = `<div class="screen-in page-${s.phase}">${s.phase !== 'lobby' && s.phase !== 'end' ? R.progress(s) : ''}${view()}</div>`;
     $('#main').querySelectorAll('[data-kick]').forEach(b => b.onclick = () => act('kick', { target: b.dataset.kick }));
     R.bindSettings($('#main'), s, act);
     if ($('#soundBtn')) $('#soundBtn').onclick = () => { Sound.toggle(); lastKey = ''; render(); };

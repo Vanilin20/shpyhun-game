@@ -10,7 +10,7 @@ let bad = 0; const assert = (c, m) => { console.log((c ? 'ok: ' : 'FAIL: ') + m)
   const P = [c, await post({ room, action: 'join', name: 'Б' }), await post({ room, action: 'join', name: 'В' })];
   for (const p of P) http.get(`${BASE}/events?room=${room}&t=${p.token}`, r => r.resume());
   await sleep(300);
-  await post({ room, token: c.token, action: 'settings', settings: { drawing: false, items: false, scene: false, emoji: false, review: false, auction: false, horoscope: false, ads: false, headline: false } });
+  await post({ room, token: c.token, action: 'settings', settings: { drawing: false, items: false, scene: false, emoji: false, press: false } });
   await post({ room, token: c.token, action: 'start' });
   for (const p of P) await post({ room, token: p.token, action: 'ready' });
   for (let k = 0; k < 6; k++) for (const p of P) await post({ room, token: p.token, action: 'name', text: 'П' + k + p.id.slice(0, 2) });
