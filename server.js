@@ -774,14 +774,30 @@ setInterval(() => {
   for (const r of rooms.values()) for (const c of r.conns) { try { c.res.write('event: ping\ndata: 1\n\n'); } catch (e) {} }
 }, 15000);
 
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.json': 'application/json', '.webmanifest': 'application/manifest+json' };
-const ROUTES = { '/': 'play.html', '/play': 'play.html', '/play/': 'play.html', '/screen': 'screen.html', '/screen/': 'screen.html' };
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.xml': 'application/xml; charset=utf-8', '.txt': 'text/plain; charset=utf-8' };
+const ROUTES = { '/': 'index.html', '/play': 'index.html', '/play/': 'index.html', '/screen': 'screen.html', '/screen/': 'screen.html' };
 const getRoom = code => rooms.get(String(code || '').trim().toUpperCase());
 const json = (res, obj) => { res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
+
+const FRONTEND_ORIGIN = process.env.FRONTEND_ORIGIN || '';
+const CORS_PATHS = new Set(['/api', '/events', '/state', '/exists']);
 
 const server = http.createServer((req, res) => {
   const u = new URL(req.url, 'http://local');
   const q = k => u.searchParams.get(k) || '';
+
+  if (FRONTEND_ORIGIN && CORS_PATHS.has(u.pathname)) {
+    res.setHeader('Access-Control-Allow-Origin', FRONTEND_ORIGIN);
+    res.setHeader('Vary', 'Origin');
+    if (req.method === 'OPTIONS') {
+      res.writeHead(204, {
+        'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+        'Access-Control-Allow-Headers': 'Content-Type',
+        'Access-Control-Max-Age': '86400',
+      });
+      return res.end();
+    }
+  }
 
   if (req.method === 'GET' && u.pathname === '/events') {
     res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' });

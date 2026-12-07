@@ -6,6 +6,7 @@ const store = {
   set(k, v) { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} },
 };
 const isLocalHost = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
+const API = isLocalHost ? '' : 'https://shpyhun-game.onrender.com';
 
 // ---------- газетні дрібниці ----------
 // літери, вирізані з різних газет (як у листі з викупом)
@@ -86,11 +87,11 @@ function Live({ room, token = '', key = '', onState, onNoRoom }) {
       setTimeout(() => { if (!dead && !poll) open(); }, r && r.ok ? 0 : 3000);
     });
   }
-  const pollOnce = () => fetch('/state?' + qs, { cache: 'no-store' }).then(r => r.json()).then(handle).catch(() => {});
+  const pollOnce = () => fetch(API + '/state?' + qs, { cache: 'no-store' }).then(r => r.json()).then(handle).catch(() => {});
   function startPoll() { if (es) { es.close(); es = null; } if (!poll) { poll = setInterval(pollOnce, 1500); pollOnce(); } }
   function open() {
     if (dead) return;
-    es = new EventSource('/events?' + qs);
+    es = new EventSource(API + '/events?' + qs);
     es.onmessage = e => handle(JSON.parse(e.data));
     es.addEventListener('ping', () => { lastAct = Date.now(); lost(false); });
   }
@@ -101,7 +102,7 @@ function Live({ room, token = '', key = '', onState, onNoRoom }) {
     if ((!got && Date.now() - startedAt > 6000) || (got && Date.now() - lastAct > 40000)) startPoll();
   }, 2000);
   // Render присипляє сервер, якщо до нього довго ніхто не звертається — легенько «будимо»
-  const keepAwake = setInterval(() => fetch('/exists?room=' + encodeURIComponent(room), { cache: 'no-store' }).catch(() => {}), 4 * 60e3);
+  const keepAwake = setInterval(() => fetch(API + '/exists?room=' + encodeURIComponent(room), { cache: 'no-store' }).catch(() => {}), 4 * 60e3);
   function stop() { dead = true; lost(false); if (es) es.close(); if (poll) clearInterval(poll); clearInterval(watchdog); clearInterval(keepAwake); }
   open();
   return { stop, refresh: () => { if (poll) pollOnce(); }, forget: () => { try { localStorage.removeItem(SK); } catch (e) {} } };
@@ -109,7 +110,7 @@ function Live({ room, token = '', key = '', onState, onNoRoom }) {
 
 async function postApi(body) {
   try {
-    const r = await fetch('/api', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    const r = await fetch(API + '/api', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
     return await r.json();
   } catch (e) { return { error: "Немає зв'язку з сервером. Перевір інтернет." }; }
 }

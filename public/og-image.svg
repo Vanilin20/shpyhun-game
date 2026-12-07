@@ -1,0 +1,32 @@
+<svg viewBox="0 0 1200 630" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="paper" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#eadbb0"/>
+      <stop offset="1" stop-color="#e2cf9e"/>
+    </linearGradient>
+  </defs>
+  <rect width="1200" height="630" fill="url(#paper)"/>
+  <rect x="24" y="24" width="1152" height="582" fill="none" stroke="#2a2117" stroke-width="3"/>
+  <rect x="34" y="34" width="1132" height="562" fill="none" stroke="#2a2117" stroke-width="1"/>
+
+  <text x="600" y="110" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-size="30" letter-spacing="6" fill="#2a2117">ВЕЧІРНІЙ ВИПУСК · ЦІНА: ОДНА ПІДОЗРА</text>
+  <line x1="70" y1="135" x2="1130" y2="135" stroke="#2a2117" stroke-width="3"/>
+  <line x1="70" y1="142" x2="1130" y2="142" stroke="#2a2117" stroke-width="1"/>
+
+  <text x="600" y="255" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-weight="700" font-size="120" fill="#2a2117">ШПИГУН</text>
+
+  <line x1="70" y1="300" x2="1130" y2="300" stroke="#2a2117" stroke-width="2"/>
+
+  <text x="600" y="365" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-style="italic" font-size="34" fill="#5a3b24">Серед вас — шпигун. Він знає лише тему.</text>
+  <text x="600" y="412" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-size="26" fill="#8f2f1f">Гра для компанії 3–12 людей · просто в браузері</text>
+
+  <g font-family="'Courier New', monospace" font-size="20" fill="#2a2117">
+    <text x="130" y="480">✺ 300 локацій у 50 темах</text>
+    <text x="130" y="512">✺ Малювання, предмети, аукціон</text>
+    <text x="700" y="480">✺ Допит по колу й голосування</text>
+    <text x="700" y="512">✺ Без встановлення — лише телефон</text>
+  </g>
+
+  <line x1="70" y1="550" x2="1130" y2="550" stroke="#2a2117" stroke-width="1"/>
+  <text x="600" y="585" text-anchor="middle" font-family="'Courier New', monospace" font-size="18" letter-spacing="2" fill="#5a3b24">shpyhun.pages.dev</text>
+</svg>

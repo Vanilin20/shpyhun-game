@@ -33,6 +33,8 @@ let ROOM = '', KEY = '', st = null, live = null, lastKey = '', urlIdx = 0;
 const P = id => R.P(st, id);
 const act = (action, extra = {}) => postApi({ action, room: ROOM, key: KEY, ...extra }).then(r => { if (r.error) toast(r.error); if (live) live.refresh(); });
 
+fetch(API + '/exists', { cache: 'no-store' }).catch(() => {});   // будимо сервер одразу при відкритті сторінки
+
 function landing(msg) {
   $('#foot').hidden = true; lastKey = 'landing';
   $('#main').innerHTML = `<div class="screen-in home tv-home">
@@ -53,7 +55,9 @@ function landing(msg) {
   $('#codeIn').onkeydown = e => { if (e.key === 'Enter') show(); };
 }
 async function createRoom() {
+  const wakeTimer = setTimeout(() => toast('Сервер прокидається… це може зайняти до хвилини'), 1200);
   const r = await postApi({ action: 'create', used: store.get('spy_used') || [] });
+  clearTimeout(wakeTimer);
   if (!r.room) return landing(r.error || 'Не вдалося створити кімнату');
   store.set('spy_screen', { room: r.room, key: r.key });
   open(r.room);
@@ -61,7 +65,7 @@ async function createRoom() {
 async function open(code) {
   const saved = store.get('spy_screen');
   ROOM = code; KEY = saved && saved.room === code ? saved.key : '';
-  const ex = await fetch(`/exists?room=${code}&key=${KEY}`).then(r => r.json()).catch(() => ({}));
+  const ex = await fetch(`${API}/exists?room=${code}&key=${KEY}`).then(r => r.json()).catch(() => ({}));
   if (!ex.ok) { history.replaceState(null, '', '/screen'); return landing('Кімнату ' + code + ' не знайдено.'); }
   if (!ex.host) KEY = '';
   history.replaceState(null, '', '/screen?r=' + code);
