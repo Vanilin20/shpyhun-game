@@ -10,14 +10,16 @@ const path = require('path');
 const os = require('os');
 const crypto = require('crypto');
 const { exec } = require('child_process');
-const { THEMES, ITEMS, LOC_ITEMS } = require('./data');
+const { THEMES, ITEMS } = require('./data');
 
 const PORT = Number(process.env.PORT) || 3000;
 const PUB = path.join(__dirname, 'public');
 const MAX_PLAYERS = 12;
 const TWO_SPIES_FROM = 7;   // з такої кількості гравців — 2 шпигуни
 const THREE_SPIES_FROM = 9; // з такої — 3 шпигуни (перше голосування вигонить двох)
-const spyCount = n => (n >= THREE_SPIES_FROM ? 3 : n >= TWO_SPIES_FROM ? 2 : 1);
+const autoSpies = n => (n >= THREE_SPIES_FROM ? 3 : n >= TWO_SPIES_FROM ? 2 : 1);
+// ведучий може задати кількість шпигунів сам; мирних завжди більше, ніж шпигунів
+const spyCount = (n, want) => Math.max(1, Math.min(want || autoSpies(n), Math.floor((n - 1) / 2) || 1));
 const MAX_ROOMS = 300;
 
 // Знімок кімнати (зашифрований) лежить у браузерах гравців. Якщо сервер перезапустився
@@ -48,10 +50,15 @@ const SEC = {
   question: 120,                      // одне питання й відповідь (допит іде по колу)
   drawing: 70, itemPick: 25, explain: 120,
   vote: 45, guess: 30, verdict: 45, words: 40, emoji: 120,
-  scene: 100, review: 50, auction: 90,
+  scene: 100, review: 60, horoscope: 60, ads: 60, headline: 60,
   // показ результатів (ведучий може натиснути «Далі» раніше)
-  namesReveal: 25, drawReveal: 45, itemsDone: 15, voteResult: 12, wordsReveal: 25, emojiReveal: 30, sceneReveal: 45, auctionReveal: 50, horoscope: 60, ads: 60, headline: 60, favVote: 45, favWon: 12,
+  namesReveal: 25, drawReveal: 45, itemsDone: 15, voteResult: 12, wordsReveal: 25, emojiReveal: 30, sceneReveal: 45, favVote: 45, favWon: 12,
 };
+
+// час, який ведучий може змінити в лобі: ключ налаштування → етап; «газета» — спільний час для всіх рубрик
+const TIME_KEYS = ['nameTurn', 'question', 'drawing', 'explain', 'scene', 'emoji', 'press', 'vote', 'words', 'guess'];
+const TIME_ALIAS = { review: 'press', horoscope: 'press', ads: 'press', headline: 'press' };
+const TIME_BASE = { press: 'headline' };
 
 const shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 const pickOne = a => a[Math.floor(Math.random() * a.length)];
@@ -73,13 +80,15 @@ function createRoom(usedInit, code) {
   const room = {
     code: code || newCode(), hostKey: rid(16), hostId: null,
     conns: new Set(), online: new Map(), polled: new Map(), lastActive: Date.now(), hostOffSince: 0,
-    settings: { drawing: true, items: true, scene: true, emoji: true, review: true, auction: true, horoscope: true, ads: true, headline: true, pace: 1, remote: false },   // налаштування ведучого в лобі
+    // налаштування ведучого в лобі: раунди, темп, режим, час на етапи, кількість раундів і шпигунів (0 — авто)
+    settings: { drawing: true, items: true, scene: true, emoji: true, press: true, pace: 1, remote: false, times: {}, rounds: 2, spies: 0 },
     chat: [], chatSeq: 0, chatAt: new Map(), lastRounds: [],   // чат кімнати (останні 80 повідомлень)
     history: [],                                                 // архів партій кімнати (останні 30)
   };
   // темп впливає на ігрові етапи, а не на показ результатів і не на 30 с шпигуна
-  const PACED = ['nameTurn', 'question', 'drawing', 'itemPick', 'explain', 'emoji', 'words', 'vote', 'scene', 'review', 'auction', 'horoscope', 'ads', 'headline'];
-  const T = k => Math.round(SEC[k] * (PACED.includes(k) ? room.settings.pace : 1));
+  const PACED = ['nameTurn', 'question', 'drawing', 'itemPick', 'explain', 'emoji', 'words', 'vote', 'scene', 'review', 'horoscope', 'ads', 'headline'];
+  // час, який ведучий задав вручну, важить більше за темп; рубрики газети мають один спільний час
+  const T = k => { const own = (room.settings.times || {})[TIME_ALIAS[k] || k]; return own ? own : Math.round(SEC[k] * (PACED.includes(k) ? room.settings.pace : 1)); };
 
   let players = [];            // { id, token, name, alive, char }
   let S = { phase: 'lobby' };  // стан поточної партії
@@ -120,8 +129,8 @@ function createRoom(usedInit, code) {
     const pair = nextPair();
     players.forEach(p => { p.alive = true; p.char = ''; });
     clearTimer();
-    const spyIds = shuffle(players).slice(0, spyCount(players.length)).map(p => p.id);
-    S = { tally: null, phase: 'roles', theme: pair.theme, location: pair.loc, spyIds, sub: {}, voteNo: 1, notice: '', endsAt: 0, game: rid(3) };
+    const spyIds = shuffle(players).slice(0, spyCount(players.length, room.settings.spies)).map(p => p.id);
+    S = { tally: null, phase: 'roles', theme: pair.theme, location: pair.loc, spyIds, sub: {}, voteNo: 1, notice: '', endsAt: 0, game: rid(3), bonus: [] };
     setTimer(T('roles'), toNames);
     return null;
   }
@@ -149,41 +158,55 @@ function createRoom(usedInit, code) {
   function toQuestions() { S.phase = 'questions'; S.order = shuffle(alive().map(p => p.id)); S.idx = 0; startAsk(); }
   function startAsk() { S.qa = { q: '', a: '' }; S.stage = 'ask'; S.target = S.order[(S.idx + 1) % S.order.length]; setTimer(T('question'), nextAsk); }
   function questionsTimeout() { nextAsk(); }
-  function nextAsk() { S.idx++; if (S.idx >= S.order.length) startSlot(1); else startAsk(); }
+  function nextAsk() { S.idx++; if (S.idx >= S.order.length) afterQuestions(); else startAsk(); }
 
-  // після допиту — малювання або предмети, по черзі між партіями; потім емодзі.
-  // Черговість рахуємо від кількості зіграних локацій (її пам'ятає браузер ведучого),
-  // тож вона не збивається, навіть якщо кімнату створили заново чи сервер перезапустився.
-  // Додаткові раунди: щогри випадково 2 різні з увімкнених — один після імен, другий перед голосуванням.
-  // Раунди з минулої партії по змозі не повторюються.
-  const ROUNDS = ['drawing', 'items', 'scene', 'emoji', 'review', 'auction', 'horoscope', 'ads', 'headline'];
-  // Раунди обираються випадково; раунди минулої партії не повторюються, поки є з чого обрати інші.
-  function pickRounds() {
-    const on = ROUNDS.filter(k => room.settings[k] !== false);
-    const weighted = list => list.map(k => ({ k, w: 1 }));
-    const draw = (pool, n) => { const out = []; pool = pool.slice();
-      while (out.length < n && pool.length) {
-        let r = Math.random() * pool.reduce((a, x) => a + x.w, 0);
-        const i = Math.max(0, pool.findIndex(x => (r -= x.w) < 0));
-        out.push(pool.splice(i, 1)[0].k);
-      }
-      return out; };
-    // спершу свіжі підходящі, потім (якщо не вистачило) — підходящі з минулої партії, і лише в крайньому разі — непідходящі
-    const pick = draw(weighted(on.filter(k => !room.lastRounds.includes(k))), 2);
-    if (pick.length < 2) pick.push(...draw(weighted(on.filter(k => room.lastRounds.includes(k))), 2 - pick.length));
-    if (pick.length < 2) pick.push(...draw(on.filter(k => !pick.includes(k)).map(k => ({ k, w: 1 })), 2 - pick.length));
+  // Додаткові раунди: щогри випадково кілька різних з увімкнених (скільки — задає ведучий, типово 2).
+  // Перший іде після імен, решта — перед голосуванням. Раунди минулої партії по змозі не повторюються.
+  const ROUNDS = ['drawing', 'items', 'scene', 'emoji', 'press'];
+  const roundsOn = () => ROUNDS.filter(k => room.settings[k] !== false);
+  function pickRounds(n) {
+    const on = roundsOn();
+    // спершу свіжі, потім (якщо не вистачило) — з минулої партії
+    const pick = shuffle(on.filter(k => !room.lastRounds.includes(k))).slice(0, n);
+    if (pick.length < n) pick.push(...shuffle(on.filter(k => room.lastRounds.includes(k))).slice(0, n - pick.length));
     room.lastRounds = pick;
-    return pick.length === 1 ? [null, pick[0]] : pick;   // один раунд — ставимо перед голосуванням
+    return pick;
   }
-  function afterNames() { S.slots = pickRounds(); startSlot(0); }
+  // S.slots — раунди партії; S.pre — скільки з них іде до допиту (0 або 1)
+  const preCount = () => (S.pre == null ? 1 : S.pre);
+  function afterNames() {
+    const n = Math.max(0, Math.min(3, room.settings.rounds == null ? 2 : room.settings.rounds));
+    S.slots = pickRounds(n); S.pre = S.slots.length >= 2 ? 1 : 0;
+    if (S.pre) startSlot(0); else toQuestions();
+  }
+  function afterQuestions() { if (S.slots && S.slots.length > preCount()) startSlot(preCount()); else toVote(); }
   function startSlot(i) {
     S.slot = i;
     const k = (S.slots || [])[i];
-    if (!k) return i === 0 ? toQuestions() : toVote();
+    if (!k) return roundDone();
     S.extra = k;
-    if (k === 'emoji') toEmoji(); else if (k === 'review') toReview(); else if (k === 'auction') toAuction(); else if (TEXT_KINDS.includes(k)) toText(k); else startExtra();
+    if (k === 'emoji') toEmoji(); else if (k === 'press') toPress();
+    else if (k === 'review') toReview(); else if (TEXT_KINDS.includes(k)) toText(k);   // знімки кімнат зі старих версій
+    else if (['drawing', 'items', 'scene'].includes(k)) startExtra(); else roundDone();
   }
-  function roundDone() { S.stage = ''; if (S.slot === 0) toQuestions(); else toVote(); }
+  function roundDone() {
+    S.stage = '';
+    if (S.late) { S.late = false; return toVote(); }        // раунд перед третім голосуванням
+    if (S.slot < preCount()) return toQuestions();          // раунд після імен → допит
+    if (S.slot + 1 < (S.slots || []).length) return startSlot(S.slot + 1);
+    toVote();
+  }
+
+  // газета: одна з рубрик (відгук, гороскоп, оголошення, заголовок), щоразу інша
+  const RUBRICS = ['review', 'horoscope', 'ads', 'headline'];
+  function toPress() {
+    const k = pickOne(RUBRICS.filter(r => r !== room.lastRubric));
+    room.lastRubric = k;
+    if (k === 'review') toReview(); else toText(k);
+  }
+
+  // так чи ні: 5 нейтральних питань про місце, кожен таємно відповідає
+  // шкали: 3 шкали від 1 до 5 (тихо — гучно, дешево — дорого…)
 
   // сцена: 20 нейтральних наліпок-емодзі, ставиш 1–5, крутиш, збільшуєш, домальовуєш
   function toScene() {
@@ -211,21 +234,13 @@ function createRoom(usedInit, code) {
     const cnt = {};
     for (const t of Object.values(S.fav)) cnt[t] = (cnt[t] || 0) + 1;
     const max = Math.max(0, ...Object.values(cnt));
-    S.favWin = max ? Object.keys(cnt).filter(k => cnt[k] === max) : [];
+    const top = max ? Object.keys(cnt).filter(k => cnt[k] === max) : [];
+    // голоси розійшлися (нічия більш ніж на двох) — шпальта лишається порожньою, інакше штамп отримали б усі
+    S.favWin = top.length <= 2 ? top : [];
+    for (const id of S.favWin) S.bonus.push({ id, why: 'front' });   // +1 до рахунку в кінці партії
     S.favCount = cnt; S.stage = 'won'; setTimer(T('favWon'), roundDone);
   }
   const favTimeout = () => (S.stage === 'vote' ? finishFav() : roundDone());
-  // аукціон: 100 монет на 6 предметів (2 справжні від локації + 4 від інших локацій теми), ставки таємні до показу
-  function toAuction() {
-    const mine = (LOC_ITEMS[S.location] || []).slice(0, 2);
-    const seen = new Set(mine.map(x => x[1]));
-    const others = shuffle((THEMES[S.theme] || []).filter(l => l !== S.location).flatMap(l => LOC_ITEMS[l] || [])).filter(x => !seen.has(x[1]) && (seen.add(x[1]), true));
-    const pool = mine.concat(others.slice(0, 6 - mine.length));
-    if (pool.length < 6) pool.push(...shuffle(ITEMS.filter(x => !seen.has(x[1]))).slice(0, 6 - pool.length));
-    S.lots = shuffle(pool).map(([e, n]) => ({ e, n }));
-    S.phase = 'auction'; S.sub = {}; setTimer(T('auction'), revealAuction);
-  }
-  function revealAuction() { S.bids = { ...S.sub }; S.sub = {}; S.phase = 'auctionReveal'; setTimer(T('auctionReveal'), roundDone); }
   function startExtra() {
     if (S.extra === 'drawing') { S.phase = 'drawing'; S.sub = {}; setTimer(T('drawing'), revealDrawings); }
     else if (S.extra === 'scene') toScene();
@@ -323,8 +338,8 @@ function createRoom(usedInit, code) {
     S.guess = ''; S.guessBy = null; S.tally = null;
     if (S.voteNo === 3) {
       // перед третім голосуванням — ще один випадковий раунд, якого не було в цій партії
-      const left = shuffle(ROUNDS.filter(k => room.settings[k] && !(S.slots || []).includes(k)));
-      if (left.length) { S.slots = (S.slots || [null, null]).slice(0, 2).concat(left[0]); startSlot(2); S.notice = parts.join('. '); return; }
+      const left = shuffle(roundsOn().filter(k => !(S.slots || []).includes(k)));
+      if (left.length) { S.slots = (S.slots || []).concat(left[0]); S.late = true; S.lateIdx = S.slots.length - 1; startSlot(S.slots.length - 1); S.notice = parts.join('. '); return; }
     }
     toWords();
     S.notice = parts.join('. ');
@@ -333,12 +348,19 @@ function createRoom(usedInit, code) {
   function toWords() { S.phase = 'words'; S.sub = {}; setTimer(T('words'), revealWords); }
   function revealWords() { S.words = { ...S.sub }; S.sub = {}; S.phase = 'wordsReveal'; setTimer(T('wordsReveal'), () => toVote()); }
 
-  // рахунок між партіями: перемога шпигуна — +2 кожному шпигуну, перемога мирних — +1 кожному мирному
+  // рахунок між партіями: перемога шпигуна — +2 кожному шпигуну, перемога мирних — +1 кожному мирному.
+  // Бонуси: +1 мирному, який хоч раз голосував за шпигуна («детектив»), +1 за «першу шпальту» в газеті.
   function endGame(winner, reason) {
     clearTimer(); S.phase = 'end';
-    const gain = {};
-    for (const p of players) if (!p.left && isSpy(p.id) === (winner === 'spy')) { gain[p.id] = winner === 'spy' ? 2 : 1; p.score = (p.score || 0) + gain[p.id]; }
-    S.win = { winner, reason, gain };
+    const gain = {}, bonus = (S.bonus || []).slice();
+    const add = (id, n) => { gain[id] = (gain[id] || 0) + n; };
+    for (const p of players) if (!p.left && isSpy(p.id) === (winner === 'spy')) add(p.id, winner === 'spy' ? 2 : 1);
+    const sleuths = new Set();
+    for (const r of S.voteLog || []) for (const [v, t] of Object.entries(r.votes || {})) if (!isSpy(v) && isSpy(t)) sleuths.add(v);
+    for (const id of sleuths) bonus.push({ id, why: 'sleuth' });
+    for (const b of bonus) if (byId(b.id) && !byId(b.id).left) add(b.id, 1);
+    for (const [id, n] of Object.entries(gain)) { const p = byId(id); p.score = (p.score || 0) + n; }
+    S.win = { winner, reason, gain, bonus };
     // архів номерів: що це була за партія
     const nm = id => { const p = byId(id); return p ? p.name : '?'; };
     room.history.unshift({ n: (room.history[0] ? room.history[0].n : 0) + 1, theme: S.theme, loc: S.location, spies: S.spyIds.map(nm), winner, reason,
@@ -370,7 +392,7 @@ function createRoom(usedInit, code) {
         S.order.splice(i, 1);
         if (i < S.idx) S.idx--;
         if (S.phase === 'questions') {
-          if (i === S.idx || wasTarget) { if (S.idx >= S.order.length) startSlot(1); else startAsk(); }
+          if (i === S.idx || wasTarget) { if (S.idx >= S.order.length) afterQuestions(); else startAsk(); }
         } else if (i === S.idx) { S.idx--; nextItem(); }
       }
     }
@@ -390,7 +412,6 @@ function createRoom(usedInit, code) {
       case 'review': if (alive().every(x => S.sub[x.id])) revealReview(); break;
       case 'horoscope': case 'ads': case 'headline': if (alive().every(x => S.sub[x.id])) revealText(S.phase); break;
       case 'reviewReveal': case 'horoscopeReveal': case 'adsReveal': case 'headlineReveal': if (S.stage === 'vote' && alive().every(x => S.fav[x.id])) finishFav(); break;
-      case 'auction': if (alive().every(x => S.sub[x.id])) revealAuction(); break;
       case 'scene': if (alive().every(x => S.sub[x.id])) revealScene(); break;
       case 'vote': if (alive().every(x => S.votes[x.id])) tally(); break;
       case 'verdict': if (judges().filter(x => isOnline(x.id)).every(x => x.id in S.verdict)) finishVerdict(); break;
@@ -413,8 +434,6 @@ function createRoom(usedInit, code) {
       case 'review': return revealReview();
       case 'horoscope': case 'ads': case 'headline': return revealText(S.phase);
       case 'reviewReveal': case 'horoscopeReveal': case 'adsReveal': case 'headlineReveal': return favTimeout();
-      case 'auction': return revealAuction();
-      case 'auctionReveal': return roundDone();
       case 'scene': return revealScene();
       case 'sceneReveal': return roundDone();
       case 'vote': return tally();
@@ -541,14 +560,6 @@ function createRoom(usedInit, code) {
         if (alive().every(x => S.fav[x.id])) finishFav();
         return {};
       }
-      case 'bid': {
-        const bids = Array.isArray(b.bids) ? b.bids.map(x => Math.max(0, Math.floor(+x) || 0)) : [];
-        if (S.phase !== 'auction' || !p || !p.alive || S.sub[id]) return {};
-        if (bids.length !== 6 || bids.reduce((a, x) => a + x, 0) !== 100) return { error: 'Розподіли рівно 100 монет' };
-        S.sub[id] = bids;
-        if (alive().every(x => S.sub[x.id])) revealAuction();
-        return {};
-      }
       case 'explained':
         if (S.phase === 'items' && S.stage === 'explain' && S.order[S.idx] === id) nextItem();
         return {};
@@ -606,8 +617,14 @@ function createRoom(usedInit, code) {
         if (b.action === 'settings') {
           if (S.phase !== 'lobby' && S.phase !== 'end') return { error: 'Налаштування — лише між партіями' };
           const n = b.settings || {}, st = room.settings;
-          for (const k of ['drawing', 'items', 'scene', 'emoji', 'review', 'auction', 'horoscope', 'ads', 'headline', 'remote']) if (typeof n[k] === 'boolean') st[k] = n[k];
-          if ([0.67, 1, 1.5].includes(n.pace)) st.pace = n.pace;
+          for (const k of [...ROUNDS, 'remote']) if (typeof n[k] === 'boolean') st[k] = n[k];
+          if ([0.67, 1, 1.5].includes(n.pace)) { st.pace = n.pace; st.times = {}; }   // темп скидає ручний час
+          if (n.times && typeof n.times === 'object') {
+            st.times = { ...(st.times || {}) };
+            for (const [k, v] of Object.entries(n.times)) if (TIME_KEYS.includes(k)) { const sec = Math.round(+v); if (v === null) delete st.times[k]; else if (sec >= 10 && sec <= 600) st.times[k] = sec; }
+          }
+          if ([0, 1, 2, 3].includes(n.rounds)) st.rounds = n.rounds;
+          if ([0, 1, 2, 3].includes(n.spies)) st.spies = n.spies;
           return {};
         }
         if (b.action === 'resetScore') { players.forEach(x => { x.score = 0; }); return {}; }
@@ -638,13 +655,14 @@ function createRoom(usedInit, code) {
     const v = {
       code: room.code, phase: ph, now: Date.now(), endsAt: S.endsAt || 0, paused: !!S.paused, pausedLeft: S.pausedLeft || 0, game: S.game || '',
       theme: ph === 'lobby' ? null : S.theme, hostId: room.hostId,
-      spies: ph === 'lobby' ? spyCount(players.length) : S.spyIds.length, maxPlayers: MAX_PLAYERS,
-      notice: S.notice || '', voteNo: S.voteNo || 1, need: ph === 'vote' ? S.need || 1 : 1, extra: S.extra || null, slots: S.slots || null,
+      spies: ph === 'lobby' ? spyCount(players.length, room.settings.spies) : S.spyIds.length, maxPlayers: MAX_PLAYERS,
+      notice: S.notice || '', voteNo: S.voteNo || 1, need: ph === 'vote' ? S.need || 1 : 1, extra: S.extra || null, slots: S.slots || null, pre: S.pre == null ? 1 : S.pre, slot: S.slot == null ? null : S.slot, lateIdx: S.lateIdx == null ? null : S.lateIdx,
       players: players.map(x => ({ id: x.id, name: x.name, alive: x.alive !== false, online: isOnline(x.id), char: showChars ? x.char : '', score: x.score || 0 })),
       settings: room.settings,
       done: [],
     };
-    if (['roles', 'names', 'drawing', 'words', 'emoji', 'scene', 'review', 'auction', ...TEXT_KINDS].includes(ph)) v.done = Object.keys(S.sub || {});
+    if (['roles', 'names', 'drawing', 'words', 'emoji', 'scene', 'review', ...TEXT_KINDS].includes(ph)) v.done = Object.keys(S.sub || {});
+    if (ph === 'lobby' || ph === 'end') v.times = Object.fromEntries(TIME_KEYS.map(k => [k, T(TIME_BASE[k] || k)]));
     if (ph === 'scene') v.stickers = S.stickers;
     if (ph === 'sceneReveal') v.scenes = S.scenes;
     if (ph === 'vote') { v.done = Object.keys(S.votes); v.cands = S.cands; v.revote = !!S.revote; }
@@ -654,8 +672,6 @@ function createRoom(usedInit, code) {
     if (ph === 'reviewReveal') v.reviews = S.reviews;
     if (TEXT_KINDS.some(k => ph === k + 'Reveal')) v.texts = S.texts;
     if (FAV_PHASES.includes(ph)) { v.stage = S.stage; v.done = Object.keys(S.fav || {}); if (S.stage === 'won') { v.favWin = S.favWin; v.favCount = S.favCount; } }
-    if (ph === 'auction' || ph === 'auctionReveal') v.lots = S.lots;
-    if (ph === 'auctionReveal') v.bids = S.bids;
     if (ph === 'names') { v.order = S.order; v.idx = S.idx; v.named = S.sub; }
     if (ph === 'questions') v.qa = S.qa || { q: '', a: '' };
     v.chat = room.chat;
@@ -704,13 +720,13 @@ function createRoom(usedInit, code) {
     roles: toNames, names: nextName, namesReveal: afterNames, questions: nextAsk,
     drawing: revealDrawings, drawReveal: roundDone, items: itemsTimeout, itemsDone: roundDone,
     emoji: revealEmoji, emojiReveal: roundDone,
-    review: revealReview, reviewReveal: favTimeout, horoscope: () => revealText('horoscope'), horoscopeReveal: favTimeout, ads: () => revealText('ads'), adsReveal: favTimeout, headline: () => revealText('headline'), headlineReveal: favTimeout, auction: revealAuction, auctionReveal: roundDone,
+    review: revealReview, reviewReveal: favTimeout, horoscope: () => revealText('horoscope'), horoscopeReveal: favTimeout, ads: () => revealText('ads'), adsReveal: favTimeout, headline: () => revealText('headline'), headlineReveal: favTimeout,
     scene: revealScene, sceneReveal: roundDone,
     vote: tally, voteResult: toGuess,
     guess: afterGuess, verdict: finishVerdict, words: revealWords, wordsReveal: () => toVote(),
   };
   function restore(d) {
-    room.hostKey = d.hostKey; room.hostId = d.hostId; lastTheme = d.lastTheme; if (d.settings) room.settings = { ...room.settings, ...d.settings }; if (d.chat) { room.chat = d.chat; room.chatSeq = d.chatSeq || 0; } room.lastRounds = d.lastRounds || []; room.history = d.history || [];
+    room.hostKey = d.hostKey; room.hostId = d.hostId; lastTheme = d.lastTheme; if (d.settings) room.settings = { ...room.settings, ...d.settings, times: { ...((d.settings || {}).times || {}) } }; if (d.chat) { room.chat = d.chat; room.chatSeq = d.chatSeq || 0; } room.lastRounds = d.lastRounds || []; room.history = d.history || [];
     players = d.players; S = d.S;
     if (S.phase === 'drawReveal') S.drawings = {};
     if (S.phase === 'sceneReveal') S.scenes = {};

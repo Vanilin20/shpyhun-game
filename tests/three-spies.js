@@ -12,7 +12,7 @@ const NAMES = ['Іван', 'Оля', 'Петро', 'Марта', 'Тарас', '
   const ids = [c.id];
   for (const n of NAMES.slice(1)) { const r = await post({ action: 'join', name: n }); ids.push(r.id); TOK[r.id] = r.token; sse(`room=${ROOM}&t=${r.token}`, v => V[r.id] = v); }
   await wait(400); const host = ids[0];
-  await as(host, { action: 'settings', settings: { drawing: false, items: false, scene: false, emoji: false, review: false, auction: false, horoscope: false, ads: false, headline: false } });
+  await as(host, { action: 'settings', settings: { drawing: false, items: false, scene: false, emoji: false, press: false } });
   let spies, town; const H = () => V[host];
   const toPhase = async want => { for (let i = 0; i < 150 && !want.includes(H().phase); i++) { const ph = H().phase;
       if (ph === 'roles') for (const id of ids) await as(id, { action: 'ready' });

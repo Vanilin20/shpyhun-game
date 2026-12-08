@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <title>Шпигун — онлайн-гра для компанії на 3–12 людей</title>
-<meta name="description" content="Шпигун — безкоштовна гра для компанії прямо в браузері, без встановлення. Один телефон веде партію, решта — пульти гравців. Мирні знають локацію, шпигун — лише тему. Малювання, предмети, голосування, 300 локацій у 50 темах.">
+<meta name="description" content="Шпигун — безкоштовна гра для компанії прямо в браузері, без встановлення. Один телефон веде партію, решта — пульти гравців. Мирні знають локацію, шпигун — лише тему. Малювання, предмети, газета, голосування — 300 локацій у 50 темах.">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://shpyhun.vechirniy.workers.dev/">
 <meta property="og:title" content="Шпигун — онлайн-гра для компанії на 3–12 людей">
@@ -112,12 +112,13 @@ const RULES = `<details class="rules"><summary><span>Правила гри</span
   <li>Усі бачать <b>тему й локацію</b>, шпигун — лише <b>тему</b>.</li>
   <li><b>Імена по колу:</b> по черзі кожен вигадує персонажа з натяком на локацію — і бачить імена тих, хто вже назвався.</li>
   <li><b>Допит по колу:</b> кожен питає наступного гравця вголос — 2 хвилини на питання.</li>
-    <li><b>Два випадкові раунди</b> щогри — один після імен, другий перед голосуванням: малювання, предмети, сцена з наліпок, три емодзі, відгук на місце або аукціон.</li>
+  <li><b>Рубрики:</b> щогри випадкові (за замовчуванням дві — одна після імен, друга перед голосуванням): малювання, предмети, сцена з наліпок, три емодзі або «Газета» (відгук, гороскоп, оголошення чи заголовок).</li>
   <li><b>Голосування.</b> Після нього шпигун має 30 секунд, щоб назвати локацію: вгадав — переміг, помилився — програв.</li>
   <li><b>Одне слово</b> і друге голосування.</li>
-  <li>Від 7 гравців — <b>два шпигуни</b>, від 9 — <b>три</b>; вони знають одне одного. При трьох перше голосування вигонить двох (з найбільшою кількістю голосів), далі — по одному. Кожен окремо може назвати локацію: помилився — вибуває лише він. Голосувань до трьох (перед третім — ще один випадковий раунд). Мирним треба вигнати обох.</li>
+  <li>Від 7 гравців — <b>два шпигуни</b>, від 9 — <b>три</b> (ведучий може задати кількість сам); вони знають одне одного. При трьох перше голосування вигонить двох (з найбільшою кількістю голосів), далі — по одному. Кожен окремо може назвати локацію: помилився — вибуває лише він. Голосувань до трьох (перед третім — ще один випадковий раунд). Мирним треба вигнати обох.</li>
   <li><b>Граєте не разом?</b> Ведучий вмикає «На відстані»: питання, відповіді й пояснення пишуться в грі, а для розмов є чат.</li>
-  <li><b>Рахунок:</b> перемога шпигуна — +2 кожному шпигуну, перемога мирних — +1 кожному мирному.</li></ol></details>`;
+  <li><b>Рахунок:</b> перемога шпигуна — +2 кожному шпигуну, перемога мирних — +1 кожному мирному. Бонуси: <b>детектив +1</b> — мирному, що хоч раз голосував за шпигуна; <b>перша шпальта +1</b> — за найкращий запис у «Газеті».</li>
+  <li><b>Налаштування</b> в лобі: які рубрики грають і скільки, кількість шпигунів, час на кожен етап.</li></ol></details>`;
 
 function home(msg) {
   chrome(false); lastKey = 'home';
@@ -126,7 +127,7 @@ function home(msg) {
     <div class="front-mast"><span class="fm-strip"><span>Заснована 2024</span><span>☞ Вечірній випуск ☜</span><span>Погода: туман</span></span>
       <span class="fm-title">Вечірній</span>${ransom('ШПИГУН', 44, 'big')}<span class="fm-rule">❧ Ціна — одна підозра ❧</span></div>
     <h1 class="headline">Серед вас — шпигун<small>Він знає лише тему, а ви — ще й місце. Вичисліть його, поки він не здогадався.</small></h1>
-    <p class="muted center" style="max-width:600px;margin:0 auto 14px">Безкоштовна гра для компанії 3–12 людей прямо в браузері, без встановлення: один телефон веде партію, решта — пульти гравців. Імена по колу, допит, малювання чи предмети, голосування — і шанс для шпигуна вгадати місце. 300 локацій у 50 темах.</p>
+    <p class="muted center" style="max-width:600px;margin:0 auto 14px">Безкоштовна гра для компанії 3–12 людей прямо в браузері, без встановлення: один телефон веде партію, решта — пульти гравців. Імена по колу, допит, п'ять рубрик на вибір — від малювання до газети, голосування і шанс для шпигуна вгадати місце. 300 локацій у 50 темах, усе налаштовується.</p>
     ${msg ? `<div class="banner">${esc(msg)}</div>` : ''}
     <section class="classified">
       <span class="cl-top">Оголошення</span>
@@ -431,7 +432,7 @@ function screenHtml() {
           <div class="row"><button class="btn small" id="shareBtn">${ICON.share}Поділитися</button><button class="btn small" id="copyBtn">${ICON.link}Скопіювати</button></div>
         </section>
         <section class="present">
-          <div class="sec-head"><span>Присутні · ${n} з ${s.maxPlayers}</span>${s.spies > 1 ? `<small class="acc">${s.spies === 3 ? 'три' : 'два'} шпигуни</small>` : ''}</div>
+          <div class="sec-head"><span>Присутні · ${n} / ${s.maxPlayers}</span>${s.spies > 1 ? `<small class="acc">${s.spies === 3 ? 'три' : 'два'} шпигуни</small>` : ''}</div>
           <div class="plist">${s.players.map((p, i) => `
             <div class="prow ${p.online ? '' : 'off'}" style="--i:${i}">${av(p)}<span class="nm">${esc(p.name)}${p.id === m.id ? ' <i>(ти)</i>' : ''}</span><span class="lead"></span>
               ${p.id === s.hostId ? '<span class="tag">♛ редактор</span>' : p.online ? '' : '<span class="tag">поза мережею</span>'}
@@ -452,11 +453,12 @@ function screenHtml() {
       return `${R.phaseTag(s, 'Етап I · Ролі')}<h1 class="headline">${ransom('Секретно!', 34)}<span>Пакет доставлено</span>
         <small>Серед гостей шпигун — він знає лише тему. Не показуй цю вирізку нікому.</small></h1>
         ${dossier()}
-        <p class="tip"><b>Порада редакції.</b> Відповідай так, щоб свої впізнали місце, а шпигун — ні. Надто точно — видаси локацію, надто розмито — тебе запідозрять.</p>
+        ${m.isSpy ? `<p class="tip"><b>Порада шпигуну.</b> Слухай натяки й повторюй загальне для теми «${esc(s.theme)}». Не поспішай з деталями — і не мовчи: розмиті відповіді теж підозрілі.</p>`
+          : '<p class="tip"><b>Порада редакції.</b> Відповідай так, щоб свої впізнали місце, а шпигун — ні. Надто точно — видаси локацію, надто розмито — тебе запідозрять.</p>'}
         ${m.mine ? wait('Чекаємо, поки всі прочитають…') : `<button class="btn primary wide" data-act="ready"><span class="star">★</span>Я запам'ятав<span class="star">★</span></button><div id="dots"></div>`}
         <button class="linkbtn" id="leaveBtn">${ICON.door}Вийти з гри</button>`;
     case 'names': {
-      const head = R.phaseTag(s, `Імена · ${Math.min(s.idx + 1, s.order.length)} з ${s.order.length}`);
+      const head = R.phaseTag(s, `Імена · ${Math.min(s.idx + 1, s.order.length)} / ${s.order.length}`);
       if (cur === m.id) return `${head}<h1>Твоя черга: хто ти?</h1>
         <p class="muted">${m.isSpy ? `Ти шпигун. Подивись, як назвалися інші, і вигадай персонажа, що пасує до теми «${esc(s.theme)}».` : 'Натякни, що знаєш локацію, але так, щоб шпигун не здогадався.'}</p>
         <input type="text" id="txt" maxlength="40" placeholder="Напр.: Охоронець Степан" autocomplete="off">
@@ -467,7 +469,7 @@ function screenHtml() {
     case 'namesReveal':
       return `${R.phaseTag(s)}<h1>Хто тут зібрався?</h1>${R.names(s)}`;
     case 'questions': {
-      const head = R.phaseTag(s, `Допит · ${s.idx + 1} з ${s.order.length}`) + R.pauseBanner(s);
+      const head = R.phaseTag(s, `Допит · ${s.idx + 1} / ${s.order.length}`) + R.pauseBanner(s);
       if (s.settings.remote) {
         const q = s.qa || {};
         if (cur === m.id && !q.q) return `${head}${R.duel(s, m.id)}<h1 class="center">Твоє питання для ${esc(dn(P(s.target)))}</h1>
@@ -496,7 +498,7 @@ function screenHtml() {
     case 'items': {
       const it = s.items.find(x => x.by === cur && s.stage === 'explain');
       const curIdx = it ? s.items.indexOf(it) : -1;
-      const head = R.phaseTag(s, `Предмети · ${s.idx + 1} з ${s.order.length}`);
+      const head = R.phaseTag(s, `Предмети · ${s.idx + 1} / ${s.order.length}`);
       if (cur === m.id && s.stage === 'pick') return `${head}<h1>Обери свій предмет</h1>
         <p class="muted">Потім у тебе буде до 2 хвилин, щоб розповісти, як він пов'язаний з локацією.</p>${R.items(s, { pickable: true })}`;
       if (cur === m.id && s.settings.remote) return `${head}<div class="hero-item"><span class="e">${it.e}</span><span class="n">${esc(it.n)}</span></div>
@@ -532,17 +534,6 @@ function screenHtml() {
         <textarea id="rvtxt" maxlength="140" rows="3" placeholder="Напр.: Дорого, довго чекали, але персонал душка…"></textarea>
         <button class="btn primary wide" id="rvSend" disabled>Опублікувати</button><div id="dots"></div>`;
     }
-    case 'auction': {
-      if (!m.alive) return `${R.phaseTag(s)}${outBanner()}${wait('Інші роблять ставки…')}`;
-      if (m.mine) return `${R.phaseTag(s)}${wait('Ставки зроблено. Чекаємо інших…')}`;
-      return `${R.phaseTag(s)}<h1>Аукціон</h1>
-        <p class="muted">${m.isSpy ? 'Ти шпигун: локації не знаєш — вгадай, що тут цінне.' : 'Став більше на те, що справді потрібне в цій локації.'} У тебе 100 монет. Однакові ставки на все — підозріло.</p>
-        <div class="bidbar"><b id="aLeft">100</b> монет залишилось</div>
-        <div class="bids">${s.lots.map((l, k) => `<label class="bid"><span class="e">${l.e}</span><span class="n">${esc(l.n)}</span><b class="v">0</b><input type="range" min="0" max="100" step="5" value="0" data-k="${k}"></label>`).join('')}</div>
-        <button class="btn primary wide" id="aSend" disabled>Зробити ставки</button><div id="dots"></div>`;
-    }
-    case 'auctionReveal':
-      return `${R.phaseTag(s)}<h1>Таблиця ставок</h1>${R.auction(s)}`;
     case 'scene':
       if (!m.alive) return `${R.phaseTag(s)}${outBanner()}${wait('Інші складають сцени…')}`;
       if (m.mine || sceneSent) return `${R.phaseTag(s)}${wait('Сцену здано. Чекаємо інших…')}`;
@@ -581,7 +572,7 @@ function screenHtml() {
         <div class="paper" style="--rot:-1deg"><div class="lbl">Здогадка</div><div class="val">«${esc(s.guess)}»</div>
         <div class="lbl">Правильна локація</div><div class="val">${esc(m.location)}</div></div>
         <p class="muted">Чесно: це та сама локація?</p>
-        <div class="row"><button class="btn primary" data-verdict="1">Так, вгадав</button><button class="btn red" data-verdict="0">Ні, не те</button></div>`;
+        <div class="row even"><button class="btn" data-verdict="1">Так, вгадав</button><button class="btn" data-verdict="0">Ні, не те</button></div>`;
     case 'words':
       if (!m.alive) return `${R.phaseTag(s)}${outBanner()}${wait('Інші пишуть слова…')}`;
       if (m.mine) return `${R.phaseTag(s)}<div class="paper" style="--rot:1deg"><div class="lbl">Твоє слово</div><div class="val">${esc(m.mine)}</div></div>${wait('Чекаємо інших…')}`;
@@ -605,7 +596,7 @@ function screenHtml() {
 }
 
 // ---------- кнопки ведучого ----------
-const REVEAL = ['namesReveal', 'drawReveal', 'itemsDone', 'emojiReveal', 'sceneReveal', 'reviewReveal', 'auctionReveal', 'horoscopeReveal', 'adsReveal', 'headlineReveal', 'voteResult', 'wordsReveal'];
+const REVEAL = ['namesReveal', 'drawReveal', 'itemsDone', 'emojiReveal', 'sceneReveal', 'reviewReveal', 'horoscopeReveal', 'adsReveal', 'headlineReveal', 'voteResult', 'wordsReveal'];
 function hostbarHtml() {
   const s = st;
   if (!s.amHost) return '';
@@ -618,8 +609,8 @@ function hostbarHtml() {
   if (REVEAL.includes(s.phase)) return `${tag}<button class="btn primary" data-host="next">Далі →</button>`;
   if (s.phase === 'verdict') return '';   // рішення мирних не пропускається
   const ctl = ['questions', 'items'].includes(s.phase) && s.stage !== 'pick' ? R.hostCtl(s) : '';
-  const label = ['questions', 'items', 'names'].includes(s.phase) ? 'Пропустити хід' : 'Не чекати';
-  return `${ctl}${tag}<button class="btn ghost red small" data-host="next">${label} →</button>`;
+  const label = ['questions', 'items', 'names'].includes(s.phase) ? 'Наступний хід' : 'Далі без них';
+  return `${ctl}${ctl ? '' : tag}<button class="btn ghost small skip" data-host="next">${label} →</button>`;
 }
 
 // ---------- малювання екрана ----------
@@ -707,13 +698,6 @@ function bind() {
     const upd = () => { b.disabled = !(stars && t.value.trim()); };
     $('#stars').querySelectorAll('button').forEach(x => x.onclick = () => { stars = +x.dataset.s; $('#stars').querySelectorAll('button').forEach(y => y.classList.toggle('on', +y.dataset.s <= stars)); upd(); });
     t.oninput = upd; b.onclick = () => { b.disabled = true; api('review', { text: t.value.trim(), stars }); };
-    return;
-  }
-  if (st.phase === 'auction' && $('#aSend')) {
-    const rs = [...document.querySelectorAll('.bid input')], b = $('#aSend');
-    const upd = () => { const sum = rs.reduce((a, r) => a + +r.value, 0); $('#aLeft').textContent = 100 - sum; b.disabled = sum !== 100; rs.forEach(r => { r.parentNode.querySelector('.v').textContent = r.value; }); };
-    rs.forEach(r => r.oninput = () => { const others = rs.reduce((a, x) => a + (x === r ? 0 : +x.value), 0); if (+r.value > 100 - others) r.value = 100 - others; upd(); });
-    b.onclick = () => { b.disabled = true; api('bid', { bids: rs.map(r => +r.value) }); };
     return;
   }
   const btn = $('#send'), txt = $('#txt');
