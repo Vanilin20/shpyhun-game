@@ -9,9 +9,9 @@ let fails = 0; const check = (ok, msg) => { if (!ok) { fails++; console.log('FAI
 (async () => {
   // дані
   const all = Object.values(THEMES).flat();
-  check(Object.keys(THEMES).length === 100, '100 тем');
-  check(Object.values(THEMES).every(l => l.length === 6), 'у кожній темі 6 локацій');
-  check(new Set(all).size === 600, '600 унікальних локацій');
+  check(Object.keys(THEMES).length === 80, '80 тем');
+  check(Object.values(THEMES).every(l => l.length === 7), 'у кожній темі 7 локацій');
+  check(new Set(all).size === 560, '560 унікальних локацій');
   const themeOf = Object.fromEntries(Object.entries(THEMES).flatMap(([t, ls]) => ls.map(l => [l, t])));
 
   // А бачив усе, крім 12; Б бачив 2 з цих 12 (старим форматом «тема|локація»); В нічого
