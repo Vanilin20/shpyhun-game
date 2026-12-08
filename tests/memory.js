@@ -1,4 +1,4 @@
-// пам'ять локацій: 150 тем × 6 унікальних локацій; сервер не дає того, що бачив хоч хтось із присутніх;
+// пам'ять локацій: 120 тем × 6 унікальних локацій; сервер не дає того, що бачив хоч хтось із присутніх;
 // коли нового нема — не скидає, а бере найменш баченe; тема не вертається кілька партій поспіль
 const http = require('http'); const B = 'http://127.0.0.1:3999';
 const { THEMES } = require('../data');
@@ -9,9 +9,9 @@ let fails = 0; const check = (ok, msg) => { if (!ok) { fails++; console.log('FAI
 (async () => {
   // дані
   const all = Object.values(THEMES).flat();
-  check(Object.keys(THEMES).length === 150, '150 тем');
+  check(Object.keys(THEMES).length === 120, '120 тем');
   check(Object.values(THEMES).every(l => l.length === 6), 'у кожній темі 6 локацій');
-  check(new Set(all).size === 900, '900 унікальних локацій');
+  check(new Set(all).size === 720, '720 унікальних локацій');
   const themeOf = Object.fromEntries(Object.entries(THEMES).flatMap(([t, ls]) => ls.map(l => [l, t])));
 
   // А бачив усе, крім 12; Б бачив 2 з цих 12 (старим форматом «тема|локація»); В нічого
