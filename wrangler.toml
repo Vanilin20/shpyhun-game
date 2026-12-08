@@ -1,5 +1,11 @@
 name = "shpyhun"
 compatibility_date = "2026-01-01"
+main = "worker.js"
 
 [assets]
 directory = "public"
+binding = "ASSETS"
+
+# Пінгер: кожні 10 хвилин будить бекенд на Render, щоб він не засинав
+[triggers]
+crons = ["*/10 * * * *"]

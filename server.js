@@ -781,10 +781,18 @@ const json = (res, obj) => { res.writeHead(200, { 'Content-Type': 'application/j
 
 const FRONTEND_ORIGIN = process.env.FRONTEND_ORIGIN || '';
 const CORS_PATHS = new Set(['/api', '/events', '/state', '/exists']);
+// Старий домен на Render: сторінки переводимо на новий фронтенд, API лишаємо як є
+const SITE_URL = (process.env.SITE_URL || 'https://shpyhun.vechirniy.workers.dev').replace(/\/+$/, '');
+const isOldHost = host => /\.onrender\.com$/i.test(String(host || '').split(':')[0]);
 
 const server = http.createServer((req, res) => {
   const u = new URL(req.url, 'http://local');
   const q = k => u.searchParams.get(k) || '';
+
+  if ((req.method === 'GET' || req.method === 'HEAD') && !CORS_PATHS.has(u.pathname) && isOldHost(req.headers.host)) {
+    res.writeHead(301, { Location: SITE_URL + u.pathname + u.search, 'Cache-Control': 'no-cache' });
+    return res.end();
+  }
 
   if (FRONTEND_ORIGIN && CORS_PATHS.has(u.pathname)) {
     res.setHeader('Access-Control-Allow-Origin', FRONTEND_ORIGIN);
