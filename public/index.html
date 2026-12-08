@@ -148,7 +148,7 @@ function home(msg) {
     const n = name(); if (!n) return;
     $('#createBtn').disabled = true;
     const wakeTimer = setTimeout(() => toast('Сервер прокидається… це може зайняти до хвилини'), 1200);
-    const r = await postApi({ action: 'create', name: n, used: store.get('spy_used') || [] });
+    const r = await postApi({ action: 'create', name: n, seen: Seen.list() });
     clearTimeout(wakeTimer);
     if (r.error || !r.token) { $('#createBtn').disabled = false; return toast(r.error || 'Не вдалося створити кімнату'); }
     SES = { room: r.room, token: r.token, id: r.id }; store.set('spy_session', SES); rememberRoom(SES, true); enter();
@@ -180,7 +180,7 @@ async function loadMyRooms() {
 }
 async function doJoin(code, n) {
   const wakeTimer = setTimeout(() => toast('Сервер прокидається… це може зайняти до хвилини'), 1200);
-  const r = await postApi({ action: 'join', room: code, name: n });
+  const r = await postApi({ action: 'join', room: code, name: n, seen: Seen.list() });
   clearTimeout(wakeTimer);
   if (r.error) return r.noRoom ? home(r.error) : joinScreen(code, r.error);
   SES = { room: code, token: r.token, id: r.id }; store.set('spy_session', SES); rememberRoom(SES, false); enter();
@@ -211,7 +211,7 @@ function joinScreen(code, msg) {
 // ---------- стан ----------
 function onState(v) {
   st = v; Timer.set(v);
-  if (v.amHost && v.used) store.set('spy_used', v.used);
+  if (v.phase === 'end' && v.end) Seen.add(v.end.location);
   if (!v.me) {
     if (v.phase === 'lobby') { if (live) live.stop(); live = null; store.set('spy_session', null); const c = SES.room; SES = null; return joinScreen(c, 'Тебе немає в кімнаті. Увійди ще раз.'); }
     chrome(true); $('#hostbar').hidden = true;

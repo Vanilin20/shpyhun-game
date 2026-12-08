@@ -5,7 +5,25 @@ const store = {
   get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } },
   set(k, v) { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} },
 };
-const isLocalHost = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
+// пам'ять пристрою: які локації тут уже грали (сервер не дасть їх, поки є нові для всіх присутніх)
+const Seen = {
+  list() {
+    let a = store.get('spy_seen');
+    if (!Array.isArray(a)) {   // перенос зі старого формату «тема|локація»
+      a = (store.get('spy_used') || []).filter(x => typeof x === 'string').map(x => x.slice(x.indexOf('|') + 1));
+      store.set('spy_seen', a); store.set('spy_used', null);
+    }
+    return a;
+  },
+  add(loc) {
+    if (!loc || Seen.last === loc) return;
+    Seen.last = loc;
+    store.set('spy_seen', Seen.list().filter(x => x !== loc).concat(loc).slice(-1500));
+    // просимо браузер не чистити сховище самому (Firefox на це показує запит — його не чіпаємо)
+    try { if (navigator.storage && navigator.storage.persist && !/firefox/i.test(navigator.userAgent)) navigator.storage.persist(); } catch (e) {}
+  },
+};
+const isLocalHost =/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
 const API = isLocalHost ? '' : 'https://shpyhun-game.onrender.com';
 
 // ---------- газетні дрібниці ----------

@@ -18,7 +18,7 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
 const assert = (c, m) => { if (!c) { console.log('FAIL:', m); process.exitCode = 1; } else console.log('ok:', m); };
 
 (async () => {
-  { const r = await post({ action: 'create', used: [] }); ROOM = r.room; KEY = r.key; }
+  { const r = await post({ action: 'create', seen: [] }); ROOM = r.room; KEY = r.key; }
   { const other = await post({ action: 'create' }); const o = await post({ action: 'join', room: other.room, name: 'Чужий' }); assert(!!o.id, 'друга кімната існує окремо: ' + other.room); }
   sse('room=' + ROOM + '&host=1&key=' + KEY, v => hostV = v);
   const names = ['Іван', 'Оля', 'Петро', 'Марта'];
@@ -93,7 +93,7 @@ const assert = (c, m) => { if (!c) { console.log('FAIL:', m); process.exitCode =
   await wait(100);
   assert(hostV.phase === 'end' && hostV.end.winner === 'spy' && hostV.end.reason === 'guessed', 'шпигун вгадав і переміг');
   assert(hostV.end.location === loc, 'локацію відкрито в кінці');
-  assert(hostV.used && hostV.used.some(k => k.endsWith('|' + loc)), 'наприкінці ноутбук отримав зіграну локацію для памʼяті');
+  assert(hostV.end && hostV.end.location === loc, 'наприкінці ноутбук отримав зіграну локацію для памʼяті');
 
   // друга партія: шпигуна ловлять, він помиляється
   assert(!(await post({ action: 'start' })).error, 'нова гра');

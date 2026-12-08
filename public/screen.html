@@ -56,7 +56,7 @@ function landing(msg) {
 }
 async function createRoom() {
   const wakeTimer = setTimeout(() => toast('Сервер прокидається… це може зайняти до хвилини'), 1200);
-  const r = await postApi({ action: 'create', used: store.get('spy_used') || [] });
+  const r = await postApi({ action: 'create', seen: Seen.list() });
   clearTimeout(wakeTimer);
   if (!r.room) return landing(r.error || 'Не вдалося створити кімнату');
   store.set('spy_screen', { room: r.room, key: r.key });
@@ -71,7 +71,7 @@ async function open(code) {
   history.replaceState(null, '', '/screen?r=' + code);
   if (live) live.stop();
   lastKey = '';
-  live = Live({ room: ROOM, key: KEY, onState: v => { st = v; Timer.set(v); if (v.amHost && v.used) store.set('spy_used', v.used); render(); },
+  live = Live({ room: ROOM, key: KEY, onState: v => { st = v; Timer.set(v); if (v.phase === 'end' && v.end) Seen.add(v.end.location); render(); },
     onNoRoom: () => { live = null; landing('Кімната закрилась.'); } });
 }
 

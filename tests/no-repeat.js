@@ -3,7 +3,7 @@ const http = require('http'); const B = 'http://127.0.0.1:3999';
 const post = b => new Promise(ok => { const d = JSON.stringify(b); const r = http.request(B + '/api', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(d) } }, res => { let s = ''; res.on('data', c => s += c); res.on('end', () => ok(JSON.parse(s))); }); r.end(d); });
 const get = (room, t) => new Promise(ok => http.get(`${B}/state?room=${room}&t=${t}`, r => { let s = ''; r.on('data', x => s += x); r.on('end', () => ok(JSON.parse(s))); }));
 (async () => {
-  const c = await post({ action: 'create', name: 'А', used: [] }); const room = c.room; const P = [c];
+  const c = await post({ action: 'create', name: 'А', seen: [] }); const room = c.room; const P = [c];
   for (const n of ['Б', 'В']) P.push(await post({ room, action: 'join', name: n }));
   for (const p of P) http.get(`${B}/events?room=${room}&t=${p.token}`, r => r.resume());
   await new Promise(r => setTimeout(r, 100));

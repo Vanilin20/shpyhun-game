@@ -66,6 +66,17 @@ const rid = (n = 6) => crypto.randomBytes(n).toString('hex');
 
 const PAIRS = [];
 for (const [theme, locs] of Object.entries(THEMES)) for (const loc of locs) PAIRS.push({ theme, loc });
+const LOC_THEME = new Map(PAIRS.map(p => [p.loc, p.theme]));
+// список локацій, які пристрій уже бачив (від найстаріших до найновіших); старий формат «тема|локація» теж приймаємо
+function cleanSeen(a) {
+  const out = [];
+  for (const x of (Array.isArray(a) ? a : []).slice(-2000)) {
+    if (typeof x !== 'string') continue;
+    const loc = x.includes('|') ? x.slice(x.indexOf('|') + 1) : x;
+    if (LOC_THEME.has(loc)) out.push(loc);
+  }
+  return [...new Set(out.reverse())].reverse();   // дублікати: лишаємо найсвіжіший
+}
 
 // ---------- кімнати ----------
 const rooms = new Map();
@@ -76,7 +87,7 @@ function newCode() {
   return c;
 }
 
-function createRoom(usedInit, code) {
+function createRoom(code) {
   const room = {
     code: code || newCode(), hostKey: rid(16), hostId: null,
     conns: new Set(), online: new Map(), polled: new Map(), lastActive: Date.now(), hostOffSince: 0,
@@ -96,18 +107,26 @@ function createRoom(usedInit, code) {
   const { online, polled } = room;
   const isOnline = id => !(byId(id) || {}).left && (online.get(id) || 0) > 0 || Date.now() - (polled.get(id) || 0) < 8000;
 
-  // зіграні локації (список зберігає браузер ведучого)
-  const used = new Set((Array.isArray(usedInit) ? usedInit : []).filter(x => typeof x === 'string').slice(0, 3000));
-  let lastTheme = null;
+  // пам'ять локацій: кожен телефон і екран приносять свій список побаченого, сервер не дає того,
+  // що бачив хоч хтось із присутніх; коли нового нема — бере те, що бачили найменше і найдавніше
+  const seen = new Map();        // id гравця або 'screen' → [локації]
+  let played = [];               // що вже було в цій кімнаті
+  let recentThemes = [];         // теми кількох останніх партій
   function nextPair() {
-    const key = p => p.theme + '|' + p.loc;
-    let pool = PAIRS.filter(p => !used.has(key(p)));
-    if (!pool.length) { used.clear(); pool = PAIRS; }
-    const fresh = pool.filter(p => p.theme !== lastTheme);   // тема не повторюється двічі поспіль
-    const pair = pickOne(fresh.length ? fresh : pool);
-    used.add(key(pair)); lastTheme = pair.theme;
+    const lists = [...players.map(p => seen.get(p.id)), seen.get('screen')].filter(Boolean);
+    const score = new Map();
+    for (const l of lists) l.forEach((loc, i) => score.set(loc, (score.get(loc) || 0) + 1 + (i + 1) / l.length));
+    played.forEach(loc => score.set(loc, (score.get(loc) || 0) + 100));
+    const sc = p => score.get(p.loc) || 0;
+    let cand = PAIRS.filter(p => !sc(p));
+    if (!cand.length) cand = shuffle(PAIRS).sort((a, b) => sc(a) - sc(b)).slice(0, 24);
+    const pool = [recentThemes, recentThemes.slice(-1)].map(r => cand.filter(p => !r.includes(p.theme))).find(x => x.length) || cand;
+    const pair = pickOne(pool);
+    played = played.filter(l => l !== pair.loc).concat(pair.loc).slice(-PAIRS.length);
+    recentThemes = recentThemes.concat(pair.theme).slice(-5);   // тема не вертається 5 партій
     return pair;
   }
+  const setSeen = (key, list) => { if (Array.isArray(list)) seen.set(key, cleanSeen(list)); };
 
   const byId = id => players.find(p => p.id === id);
   const byToken = t => (t ? players.find(p => p.token === t && !p.left) : null);
@@ -460,11 +479,12 @@ function createRoom(usedInit, code) {
     switch (b.action) {
       case 'join': {
         const name = String(b.name || '').trim().slice(0, 16);
-        if (p) { if (name && S.phase === 'lobby') p.name = name; return { id: p.id, token: p.token }; }
+        if (p) { if (name && S.phase === 'lobby') p.name = name; setSeen(p.id, b.seen); return { id: p.id, token: p.token }; }
         if (S.phase !== 'lobby') return { error: 'Гра вже йде. Дочекайтеся наступної партії.' };
         if (!name) return { error: "Введіть ім'я" };
         if (players.length >= MAX_PLAYERS) return { error: `У кімнаті вже ${MAX_PLAYERS} гравців` };
         const np = addPlayer(name);
+        setSeen(np.id, b.seen);
         if (!room.hostId && b.asHost) room.hostId = np.id;
         return { id: np.id, token: np.token };
       }
@@ -687,8 +707,6 @@ function createRoom(usedInit, code) {
     v.amHost = !!amHost;
     if (amHost) {
       v.lanUrls = lanUrls();
-      // поточну локацію додаємо до пам'яті ведучого лише після кінця партії, щоб не світити її
-      if (ph === 'roles' || ph === 'end') v.used = [...used].filter(k => ph === 'end' || k !== S.theme + '|' + S.location);
     }
     if (p) {
       const inGame = ph !== 'lobby';
@@ -714,7 +732,7 @@ function createRoom(usedInit, code) {
     const s = { ...S };
     if (s.phase === 'drawing' || s.phase === 'scene') s.sub = {};
     delete s.drawings; delete s.scenes;                                   // малюнки важкі — їх не зберігаємо
-    return { code: room.code, hostKey: room.hostKey, hostId: room.hostId, settings: room.settings, chat: room.chat, chatSeq: room.chatSeq, lastRounds: room.lastRounds, history: room.history, players, S: s, used: [...used], lastTheme, t: Date.now() };
+    return { code: room.code, hostKey: room.hostKey, hostId: room.hostId, settings: room.settings, chat: room.chat, chatSeq: room.chatSeq, lastRounds: room.lastRounds, history: room.history, players, S: s, seen: Object.fromEntries(seen), played, recentThemes, t: Date.now() };
   }
   const TIMEOUT = {
     roles: toNames, names: nextName, namesReveal: afterNames, questions: nextAsk,
@@ -726,7 +744,10 @@ function createRoom(usedInit, code) {
     guess: afterGuess, verdict: finishVerdict, words: revealWords, wordsReveal: () => toVote(),
   };
   function restore(d) {
-    room.hostKey = d.hostKey; room.hostId = d.hostId; lastTheme = d.lastTheme; if (d.settings) room.settings = { ...room.settings, ...d.settings, times: { ...((d.settings || {}).times || {}) } }; if (d.chat) { room.chat = d.chat; room.chatSeq = d.chatSeq || 0; } room.lastRounds = d.lastRounds || []; room.history = d.history || [];
+    room.hostKey = d.hostKey; room.hostId = d.hostId;
+    for (const [k, l] of Object.entries(d.seen || {})) setSeen(k, l);
+    played = cleanSeen(d.played || d.used); recentThemes = (d.recentThemes || [d.lastTheme]).filter(t => THEMES[t]);
+if (d.settings) room.settings = { ...room.settings, ...d.settings, times: { ...((d.settings || {}).times || {}) } }; if (d.chat) { room.chat = d.chat; room.chatSeq = d.chatSeq || 0; } room.lastRounds = d.lastRounds || []; room.history = d.history || [];
     players = d.players; S = d.S;
     if (S.phase === 'drawReveal') S.drawings = {};
     if (S.phase === 'sceneReveal') S.scenes = {};
@@ -753,6 +774,7 @@ function createRoom(usedInit, code) {
   Object.assign(room, {
     handle, view, send, broadcast, isOnline, byToken, restore, snap,
     tokenId: t => { const p = byToken(t); return p ? p.id : ''; },
+    setSeen,
     brief: () => ({ phase: S.phase || 'lobby', n: players.filter(p => !p.left).length }),
     checkHost, stop: () => clearTimeout(timer),
   });
@@ -865,17 +887,19 @@ const server = http.createServer((req, res) => {
         if (getRoom(b.room)) return json(res, { ok: true });
         const d = unseal(b.snap);
         if (!d || d.code !== String(b.room || '').toUpperCase() || Date.now() - d.t > 3 * 3600e3) return json(res, { error: 'Не вдалося відновити кімнату', noRoom: true });
-        const r = createRoom(d.used, d.code);
+        const r = createRoom(d.code);
         try { r.restore(d); } catch (e) { console.error(e); rooms.delete(d.code); return json(res, { error: 'Не вдалося відновити кімнату', noRoom: true }); }
         console.log('Кімнату відновлено:', d.code);
         return json(res, { ok: true });
       }
       if (b.action === 'create') {
         if (rooms.size >= MAX_ROOMS) return json(res, { error: 'Сервер переповнений, спробуйте пізніше' });
-        const r = createRoom(b.used);
+        const r = createRoom();
         const out = { room: r.code, key: r.hostKey };
         const name = String(b.name || '').trim();
-        if (name) Object.assign(out, r.handle({ action: 'join', name, asHost: true }));   // ведучий-гравець
+        const mem = b.seen || b.used;   // used — старий клієнт
+        if (name) Object.assign(out, r.handle({ action: 'join', name, asHost: true, seen: mem }));   // ведучий-гравець
+        else r.setSeen('screen', mem);                                                             // ведучий-екран
         return json(res, out);
       }
       const room = getRoom(b.room);
