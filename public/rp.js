@@ -128,7 +128,7 @@ const RP = (() => {
         const head = hud(`Імена · ${Math.min(s.idx + 1, s.order.length)} / ${s.order.length}`, '');
         if (cur === m.id) return `${head}${ransom('Хто ти?', 34, 'margin-top:8px')}
           ${paper('tack', `<div class="r-narr">Ти — <b>${esc(m.rp.role)}</b>. Як звати твого персонажа?</div>`, { r: -1, st: 'margin-top:10px' })}
-          <input class="r-input" id="txt" maxlength="40" placeholder="Напр.: Степан" autocomplete="off">
+          <input class="r-input" id="txt" maxlength="40" placeholder="${esc(egName('name'))}" autocomplete="off">
           ${btn('Готово', 'id="send"')}${names(s, m)}${foot('')}`;
         return `${head}${ransom('Імена', 30, 'margin-top:8px')}<div class="r-hint r-center">${esc(Pl(s, cur).name)} вигадує ім'я…</div>${names(s, m)}${foot(hostSkip(s, 'Наступний хід →'))}`;
       }
@@ -421,7 +421,7 @@ const RP = (() => {
       ${msg ? `<div class="r-center">${dymo(msg, '', '--r:-1deg')}</div>` : ''}
       <div class="r-grow r-homeart"><img class="r-abs r-sticker" src="${A}det-hamster.webp" alt="" style="left:-6px;bottom:-6px;width:172px;transform:rotate(-7deg);z-index:2"><img class="r-abs r-sticker" src="${A}det-doodle.webp" alt="" style="right:-8px;bottom:-2px;width:190px;transform:rotate(6deg);z-index:3"></div>
       <div class="r-foot nonote r-homeform">
-        <label class="r-field"><span>Твоє ім'я</span><input type="text" id="nameIn" class="r-input" maxlength="16" placeholder="Напр.: Оля" value="${esc(name)}" autocomplete="off"></label>
+        <label class="r-field"><span>Твоє ім'я</span><input type="text" id="nameIn" class="r-input" maxlength="16" placeholder="${esc(egName('player'))}" value="${esc(name)}" autocomplete="off"></label>
         ${btn('Відкрити справу', 'id="createBtn"')}
         <div class="r-or">або увійди за кодом</div>
         <div class="r-joinrow"><input type="text" class="r-input r-code" id="codeIn" maxlength="4" placeholder="КОД" autocomplete="off" autocapitalize="characters" aria-label="Код кімнати"><button class="r-join" id="joinBtn">Увійти</button></div>

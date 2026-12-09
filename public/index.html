@@ -137,7 +137,7 @@ function home(msg) {
     ${msg ? `<div class="banner">${esc(msg)}</div>` : ''}
     <section class="classified">
       <span class="cl-top">Оголошення</span>
-      <label class="fld"><span>Твоє ім'я</span><input type="text" id="nameIn" maxlength="16" placeholder="Напр.: Оля" value="${esc(saved)}" autocomplete="off"></label>
+      <label class="fld"><span>Твоє ім'я</span><input type="text" id="nameIn" maxlength="16" placeholder="${esc(egName('player'))}" value="${esc(saved)}" autocomplete="off"></label>
       <button class="btn primary wide" id="createBtn"><span class="star">★</span>Створити кімнату<span class="star">★</span></button>
       <div class="divider">або увійди за паролем</div>
       <div class="joinrow">
@@ -205,7 +205,7 @@ function joinScreen(code, msg) {
       <span class="cl-sub">Пароль до дверей:</span>
       <span class="code">${esc(code)}</span>
       ${msg ? `<div class="banner">${esc(msg)}</div>` : ''}
-      <label class="fld"><span>Твоє ім'я</span><input type="text" id="nameIn" maxlength="16" placeholder="Напр.: Оля" value="${esc(saved)}" autocomplete="off"></label>
+      <label class="fld"><span>Твоє ім'я</span><input type="text" id="nameIn" maxlength="16" placeholder="${esc(egName('player'))}" value="${esc(saved)}" autocomplete="off"></label>
       <button class="btn primary wide" id="joinBtn"><span class="star">★</span>Увійти<span class="star">★</span></button>
     </section>
     <button class="linkbtn" id="otherBtn">Інша кімната</button>
@@ -471,7 +471,7 @@ function screenHtml() {
       const head = R.phaseTag(s, `Імена · ${Math.min(s.idx + 1, s.order.length)} / ${s.order.length}`);
       if (cur === m.id) return `${head}<h1>Твоя черга: хто ти?</h1>
         <p class="muted">${m.isSpy ? `Ти шпигун. Подивись, як назвалися інші, і вигадай персонажа, що пасує до теми «${esc(s.theme)}».` : 'Натякни, що знаєш локацію, але так, щоб шпигун не здогадався.'}</p>
-        <input type="text" id="txt" maxlength="40" placeholder="Напр.: Охоронець Степан" autocomplete="off">
+        <input type="text" id="txt" maxlength="40" placeholder="${esc(egName('char'))}" autocomplete="off">
         <button class="btn primary wide" id="send">Готово</button>${R.namelist(s)}`;
       return `${head}${m.mine ? `<div class="paper" style="--rot:1deg"><div class="lbl">Твій персонаж</div><div class="val">${esc(m.mine)}</div></div>` : ''}
         <p class="muted center"><b style="color:var(--fg)">${esc(P(cur).name)}</b> вигадує ім'я…</p>${R.namelist(s)}`;
