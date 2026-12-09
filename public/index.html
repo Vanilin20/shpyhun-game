@@ -126,7 +126,10 @@ const RULES = `<details class="rules"><summary><span>Правила гри</span
 function home(msg) {
   chrome(false); lastKey = 'home';
   const saved = store.get('spy_name') || '';
-  $('#main').innerHTML = `<div class="screen-in home">
+  const rpHome = store.get('spy_home_mode') === 'roleplay';
+  document.body.classList.toggle('rp', rpHome);
+  if (rpHome) { $('#main').innerHTML = `<div class="rpv r-home">${RP.home(saved, msg)}</div>`; RP.mount($('#main')); }
+  else $('#main').innerHTML = `<div class="screen-in home">${RP.homeTabs('classic')}
     <div class="front-mast"><span class="fm-strip"><span>Заснована 2024</span><span>☞ Вечірній випуск ☜</span><span>Погода: туман</span></span>
       <span class="fm-title">Вечірній</span>${ransom('ШПИГУН', 44, 'big')}<span class="fm-rule">❧ Ціна — одна підозра ❧</span></div>
     <h1 class="headline">Серед вас — шпигун<small>Він знає лише тему, а ви — ще й місце. Вичисліть його, поки він не здогадався.</small></h1>
@@ -146,6 +149,7 @@ function home(msg) {
     ${RULES}
     <a class="linkbtn center" href="/screen">Є ноутбук чи ТВ? Відкрий великий екран →</a>
   </div>`;
+  document.querySelectorAll('[data-home]').forEach(b => b.onclick = () => { if (b.classList.contains('on')) return; store.set('spy_home_mode', b.dataset.home); Sound.paper && Sound.paper(); window.scrollTo(0, 0); home(); });
   const name = () => { const n = $('#nameIn').value.trim(); if (!n) { $('#nameIn').focus(); toast("Спершу введи ім'я"); } else store.set('spy_name', n); return n; };
   $('#createBtn').onclick = async () => {
     const n = name(); if (!n) return;
@@ -154,7 +158,9 @@ function home(msg) {
     const r = await postApi({ action: 'create', name: n, seen: Seen.list() });
     clearTimeout(wakeTimer);
     if (r.error || !r.token) { $('#createBtn').disabled = false; return toast(r.error || 'Не вдалося створити кімнату'); }
-    SES = { room: r.room, token: r.token, id: r.id }; store.set('spy_session', SES); rememberRoom(SES, true); enter();
+    SES = { room: r.room, token: r.token, id: r.id }; store.set('spy_session', SES); rememberRoom(SES, true);
+    if (rpHome) await api('settings', { settings: { mode: 'roleplay' } });   // кімната одразу в рольовому режимі
+    enter();
   };
   const join = async () => {
     const code = $('#codeIn').value.toUpperCase().replace(/[^A-Z]/g, '');

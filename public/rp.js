@@ -410,12 +410,35 @@ const RP = (() => {
   }
 
   // ---------- лобі: перемикач режимів ----------
+  // стартовий екран рольового режиму (макет «1 · Меню»): ті самі id полів, що й у класичному
+  function home(name, msg) {
+    return `${homeTabs('roleplay')}
+      ${ransom('ШПИГУН', 52, 'margin-top:6px')}
+      <div class="r-center" style="margin-top:-6px">${dymo('рольова справа', 'blk', '--r:1.5deg')}</div>
+      ${paper('tack', `<div class="r-typed">${dropcap("Серед вас убивця. Він знає тему, але не пам'ятає місця.")}</div>
+        <div class="r-remind" style="border:0;padding:0">Ви знаєте місце: розкажіть свою історію так, щоб свої зрозуміли, а він ні.</div>
+        <p class="r-small">Для компанії 4–12 людей. Кожен отримує роль і досьє, ведучий читає сцени. Від 7 гравців убивць двоє, від 9 — троє.</p>`, { r: -1.5 })}
+      ${msg ? `<div class="r-center">${dymo(msg, '', '--r:-1deg')}</div>` : ''}
+      <div class="r-grow r-homeart"><img class="r-abs r-sticker" src="${A}det-hamster.webp" alt="" style="left:-6px;bottom:-6px;width:172px;transform:rotate(-7deg);z-index:2"><img class="r-abs r-sticker" src="${A}det-doodle.webp" alt="" style="right:-8px;bottom:-2px;width:190px;transform:rotate(6deg);z-index:3"></div>
+      <div class="r-foot nonote r-homeform">
+        <label class="r-field"><span>Твоє ім'я</span><input type="text" id="nameIn" class="r-input" maxlength="16" placeholder="Напр.: Оля" value="${esc(name)}" autocomplete="off"></label>
+        ${btn('Відкрити справу', 'id="createBtn"')}
+        <div class="r-or">або увійди за кодом</div>
+        <div class="r-joinrow"><input type="text" class="r-input r-code" id="codeIn" maxlength="4" placeholder="КОД" autocomplete="off" autocapitalize="characters" aria-label="Код кімнати"><button class="r-join" id="joinBtn">Увійти</button></div>
+        <section class="myrooms r-myrooms" id="myrooms" hidden></section>
+        <a class="r-link" href="/screen">Є ноутбук чи ТВ? Великий екран →</a>
+      </div>`;
+  }
+  // перемикач режимів на стартовому екрані (і в газеті, і в справі)
+  function homeTabs(mode) {
+    return `<div class="home-tabs" role="tablist">${[['classic', 'Класика'], ['roleplay', 'Рольовий']].map(([k, l]) => `<button role="tab" data-home="${k}" class="${mode === k ? 'on' : ''}" aria-selected="${mode === k}">${l}</button>`).join('')}</div>`;
+  }
   function lobbyTabs(s) {
     const rp = s.settings.mode === 'roleplay', ed = s.amHost, [a, b] = s.rpRange || [4, 12], n = s.players.length;
     return `<div class="mode-tabs" role="tablist">${[['classic', 'Класика'], ['roleplay', 'Рольовий']].map(([k, l]) => `<button role="tab" class="opt-chip ${s.settings.mode === k || (!s.settings.mode && k === 'classic') ? 'on' : ''}" ${ed ? `data-mode="${k}"` : 'disabled'} aria-selected="${(s.settings.mode || 'classic') === k}">${l}</button>`).join('')}</div>
       ${rp ? `<p class="fine">Рольовий: серед вас убивця (з 7 гравців двоє, з 9 — троє) — він знає тему, але не пам'ятає місця. Кожен отримує роль і досьє, ведучий читає сцени. Сценарій під вашу кількість гравців: від ${a} до ${b}${n && (n < a || n > b) ? ` — <b class="acc">зараз ${n}</b>` : ''}.</p>` : ''}`;
   }
 
-  return { phone, tv, mount, note, showDossier, lobbyTabs,
+  return { phone, tv, mount, note, showDossier, lobbyTabs, home, homeTabs,
     stepOf: s => step.game === s.game && step.dossier, nextStep: s => { step = { game: s.game, dossier: true }; }, startOk: s => s.settings.mode !== 'roleplay' || (s.players.filter(p => p.online).length >= (s.rpRange || [4])[0] && s.players.length <= (s.rpRange || [0, 12])[1]) };
 })();
