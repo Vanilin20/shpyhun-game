@@ -194,7 +194,7 @@ addEventListener('resize', fitTv);
 function renderRpLobby() {
   const s = st, link = joinLink();
   $('#foot').hidden = true;
-  const key = JSON.stringify(['rpLobby', s.code, s.amHost, s.settings, s.maxPlayers, s.players.map(p => [p.id, p.name, p.online]), urlIdx]);
+  const key = JSON.stringify(['rpLobby', s.code, s.amHost, s.settings, s.maxPlayers, s.players.map(p => [p.id, p.name, p.online, p.sil]), urlIdx]);
   if (key === lastKey) return;
   lastKey = key; lastPhaseKey = '';
   const extra = isLocalHost && (s.lanUrls || []).length > 1 ? '<button class="r-link" id="nextUrl" style="color:#5a2a1a;text-shadow:none">Телефони не відкривають? Інша адреса</button>' : '';

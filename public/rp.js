@@ -67,7 +67,7 @@ const RP = (() => {
   // гравці: силует за місцем у списку й номером партії, підпис — ім'я персонажа
   // у фазі імен сервер ще не розсилає персонажів — беремо їх зі списку тих, хто вже назвався
   const Pl = (st, id) => { const p = st.players.find(x => x.id === id) || { id, name: '?', char: '' }; return st.named && st.named[id] && !p.char ? { ...p, char: st.named[id] } : p; };
-  const silOf = (st, id) => { const i = st.players.findIndex(p => p.id === id); return ((Math.max(0, i) + hash(st.game || '')) % 6) + 1; };
+  const silOf = (st, id) => { const i = st.players.findIndex(p => p.id === id), p = st.players[i]; return p && p.sil ? p.sil : ((Math.max(0, i) + hash(st.game || '')) % 6) + 1; };
   const roleOf = (st, id) => (st.rp && st.rp.roleOf[id]) || '';
   function pola(st, id, { w = 120, h = 96, r = 0, pin = true, meId = '', extra = '', off = false } = {}) {
     const p = Pl(st, id), you = meId && id === meId;
@@ -443,7 +443,7 @@ const RP = (() => {
         <div class="r-typed r-center" style="font-size:14.5px">Друзі сканують код або відкривають посилання — з будь-якої мережі.</div>
         <div class="r-lrow"><button class="r-join" id="shareBtn">Поділитися</button><button class="r-join" id="copyBtn">Скопіювати</button></div>`, { r: 1.2, st: 'margin:0 18px' })}
       <div class="r-lhead"><span>Підозрювані · ${n} / ${s.maxPlayers}</span><span>${need}</span></div>
-      <div class="r-wall" style="--c:${n > 6 ? 3 : 2}">${ps.map((p, i) => `<div class="r-pw ${p.online ? '' : 'r-offl'}">${pola(s, p.id, { w: 0, h: 84, r: tilt(i), meId: m.id })}${p.id === s.hostId ? dymo('ведучий', '', 'position:absolute;right:-6px;bottom:52px;transform:rotate(-5deg);font-size:10px;padding:3px 7px 2px;z-index:3') : ''}${ed && p.id !== m.id ? `<button class="r-kick" data-kick="${p.id}" aria-label="Прибрати ${esc(p.name)}">×</button>` : ''}</div>`).join('')}</div>
+      <div class="r-wall" style="--c:${n > 6 ? 3 : 2}">${ps.map((p, i) => `<div class="r-pw ${p.online ? '' : 'r-offl'}">${pola(s, p.id, { w: 0, h: 84, r: tilt(i), meId: m.id })}${p.id === s.hostId ? dymo('ведучий', '', 'position:absolute;left:-6px;top:16px;transform:rotate(-5deg);font-size:10px;padding:3px 7px 2px;z-index:3') : ''}${p.id === m.id ? `<button class="r-silbtn" data-sil="${silOf(s, p.id) % 6 + 1}" aria-label="Змінити силует">↻ інший силует</button>` : ''}${ed && p.id !== m.id ? `<button class="r-kick" data-kick="${p.id}" aria-label="Прибрати ${esc(p.name)}">×</button>` : ''}</div>`).join('')}</div>
       <div class="r-grow"></div>
       ${foot(`${ed ? btn(`Відкрити справу · ${n}`, `data-rp="start" ${ok ? '' : 'disabled'}`) : `<div class="r-hint r-center">Чекаємо, поки ${esc(host.name)} відкриє справу.</div>`}
         <div class="r-llinks"><button class="r-link" id="soundBtn">${Sound.on ? 'Звук: увімкнено' : 'Звук: вимкнено'}</button><button class="r-link" id="homeBtn">Мої кімнати</button><button class="r-link" id="leaveBtn">Вийти з кімнати</button></div>

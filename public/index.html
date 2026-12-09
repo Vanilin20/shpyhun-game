@@ -710,11 +710,12 @@ function renderRp() {
 function renderRpLobby() {
   const s = st, m = me();
   RP.note(s, m, false); $('#overlay').hidden = true;
-  const key = JSON.stringify(['rpLobby', s.code, s.hostId, s.amHost, s.settings, s.maxPlayers, s.players.map(p => [p.id, p.name, p.online]), Sound.on]);
+  const key = JSON.stringify(['rpLobby', s.code, s.hostId, s.amHost, s.settings, s.maxPlayers, s.players.map(p => [p.id, p.name, p.online, p.sil]), Sound.on]);
   if (key === lastKey) return;
   lastKey = key; lastPhase = '';
   $('#main').innerHTML = `<div class="rpv r-lobby">${RP.lobby(s, m, qrSvg(shareLink()))}</div>`;
   bind();
+  $('#main').querySelectorAll('[data-sil]').forEach(b => b.onclick = () => { b.disabled = true; Sound.paper(); api('sil', { sil: +b.dataset.sil }); });
   $('#main').querySelectorAll('[data-rp="start"]').forEach(b => b.onclick = () => { b.disabled = true; api('start'); });
   RP.mount($('#main'));
 }

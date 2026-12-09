@@ -224,3 +224,4 @@ body.rp.tv{overflow:hidden}
 .r-kick{all:unset;cursor:pointer;position:absolute;top:-6px;right:-4px;z-index:4;width:24px;height:24px;border-radius:50%;background:#141110;color:#fff2e6;font:700 15px/24px 'PT Mono';text-align:center;box-shadow:0 2px 4px #000a}
 .r-llinks{display:flex;flex-wrap:wrap;justify-content:center;gap:0 18px}
 .r-llinks .r-link{margin:16px 0 0}
+.r-silbtn{all:unset;cursor:pointer;display:block;margin:12px auto 0;white-space:nowrap;font-size:9.5px!important;font:700 10.5px 'PT Mono';letter-spacing:.12em;text-transform:uppercase;color:#fff2e6;background:#141110;padding:6px 9px 5px;border-radius:2px;box-shadow:0 2px 4px #000a;text-align:center}

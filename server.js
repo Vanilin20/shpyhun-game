@@ -593,6 +593,10 @@ function createRoom(code) {
       case 'ready':
         if (S.phase === 'roles' && p) { S.sub[id] = true; if (players.every(x => x.left || S.sub[x.id])) toNames(); }
         return {};
+      // рольовий: гравець сам обирає силует на своєму фото (0 — за замовчуванням)
+      case 'sil':
+        if (p) { const v = Math.floor(+b.sil); p.sil = v >= 1 && v <= 6 ? v : 0; }
+        return {};
       // рольовий: мовець закінчив розповідь; той, хто ставив уточнення, поставив питання
       case 'rpDone':
         if (((S.phase === 'rpScene' && S.stage === 'talk') || S.phase === 'rpExtra') && S.order[S.idx] === id && (b.idx == null || b.idx === S.idx)) rpAdvance();
@@ -780,7 +784,7 @@ function createRoom(code) {
       theme: ph === 'lobby' ? null : S.theme, hostId: room.hostId,
       spies: ph === 'lobby' ? spyCount(players.length, room.settings.mode === 'roleplay' ? 0 : room.settings.spies) : S.spyIds.length, rpRange: [RP_MIN, RP_MAX], maxPlayers: MAX_PLAYERS,
       notice: S.notice || '', voteNo: S.voteNo || 1, need: ph === 'vote' ? S.need || 1 : 1, extra: S.extra || null, slots: S.slots || null, pre: S.pre == null ? 1 : S.pre, slot: S.slot == null ? null : S.slot, lateIdx: S.lateIdx == null ? null : S.lateIdx,
-      players: players.map(x => ({ id: x.id, name: x.name, alive: x.alive !== false, online: isOnline(x.id), char: showChars ? x.char : '', score: x.score || 0 })),
+      players: players.map(x => ({ id: x.id, name: x.name, alive: x.alive !== false, online: isOnline(x.id), char: showChars ? x.char : '', score: x.score || 0, sil: x.sil || 0 })),
       settings: room.settings,
       done: [],
     };
