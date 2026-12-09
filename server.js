@@ -171,12 +171,20 @@ function createRoom(code) {
     const n = players.length;
     const pool = ROLEPLAY.filter(s => s.players === n);
     if (!pool.length) return `Рольовий режим — для ${RP_MIN}–${RP_MAX} гравців, а зараз ${n}`;
-    // спершу те, чого ще не грали тут і що найменше бачили присутні (за пам'яттю локацій)
+    // Головне — не повторити локацію. Спершу сценарії з локацією, якої ще не було в цій кімнаті
+    // (ні в класиці, ні в рольовому), далі — яку найменше бачили присутні (пам'ять пристроїв).
+    // Якщо нових не лишилось — та, що була найдавніше.
     const lists = [...players.map(p => seen.get(p.id)), seen.get('screen')].filter(Boolean);
-    const score = sc => { const k = room.rpPlayed.indexOf(sc.id); return (k >= 0 ? 1000 + k : 0) + lists.filter(l => l.includes(sc.location)).length; };
+    const score = sc => {
+      const k = played.indexOf(sc.location), r = room.rpPlayed.indexOf(sc.id);
+      return (k >= 0 ? 1000 + k : 0) + (r >= 0 ? 100 + r : 0) + lists.filter(l => l.includes(sc.location)).length;
+    };
     const best = Math.min(...pool.map(score));
     const sc = pickOne(pool.filter(x => score(x) === best));
     room.rpPlayed = room.rpPlayed.filter(x => x !== sc.id).concat(sc.id).slice(-60);
+    // локацію рольової партії пам'ятає й класика: наступна класична її не дасть
+    played = played.filter(l => l !== sc.location).concat(sc.location).slice(-PAIRS.length);
+    recentThemes = recentThemes.concat(sc.theme).slice(-5);
     const spies = shuffle(players).slice(0, sc.killers.length), roleOf = {};
     const others = shuffle(sc.roles.filter(r => !sc.killers.includes(r)));
     spies.forEach((p, i) => { roleOf[p.id] = sc.killers[i]; });

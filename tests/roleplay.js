@@ -37,6 +37,7 @@ const assert = (c, m) => { if (!c) { console.log('FAIL:', m); process.exitCode =
   assert(hostV.phase === 'rpIntro' && hostV.rp && hostV.rp.intro, 'зачин бачать усі');
   assert(hostV.spies === 1, 'у рольовому один убивця');
   assert(views[spy].me.location === null && town.every(id => views[id].me.location), 'вбивця не бачить локацію, мирні бачать');
+  const rpLocs = [views[town[0]].me.location];
   const roles = Object.values(hostV.rp.roleOf);
   assert(new Set(roles).size === 6 && ids.every(id => hostV.rp.roleOf[id]), 'у кожного своя роль');
   assert(ids.every(id => views[id].me.rp && views[id].me.rp.text && views[id].me.rp.role === hostV.rp.roleOf[id]), 'кожен бачить своє досьє');
@@ -110,13 +111,17 @@ const assert = (c, m) => { if (!c) { console.log('FAIL:', m); process.exitCode =
   assert(hostV.end.guess === 'Десь не там', 'здогадка вбивці в підсумку');
   assert(hostV.history[0].rp === hostV.rp.title, 'партія в архіві з назвою справи');
 
+  const locOf = () => (ids.map(id => views[id].me.location).find(Boolean));
   await post({ action: 'start' }); await wait(200);
   assert(hostV.phase === 'rpIntro', 'нова справа');
-  const second = hostV.rp.id;
+  const second = hostV.rp.id; rpLocs.push(locOf());
   await post({ action: 'lobby' }); await post({ action: 'start' }); await wait(200);
   assert(hostV.rp.id !== second, 'сценарії не повторюються поспіль');
+  rpLocs.push(locOf());
+  assert(new Set(rpLocs).size === 3, 'три справи — три різні локації');
   await post({ action: 'lobby' });
   await post({ action: 'settings', settings: { mode: 'classic' } }); await wait(100);
   assert(!(await post({ action: 'start' })).error && hostV && (await wait(200), hostV.phase === 'roles' && !hostV.rp), 'класика стартує як раніше');
+  assert(!rpLocs.includes(locOf()), 'класика не дає локацію, яку щойно грали в рольовому');
   process.exit();
 })();
