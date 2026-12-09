@@ -5,8 +5,10 @@ const RP = (() => {
   const A = '/rp/';
   const TXT = {
     idTown: "Серед вас убивця. Він не пам'ятає, де це сталося. Не видай йому місце.",
+    idTownN: k => `Серед вас ${k === 2 ? 'двоє' : 'троє'} вбивць. Вони не пам'ятають, де це сталося. Не видай їм місце.`,
     idKiller: "Ти не пам'ятаєш, де це сталося. Слухай натяки й не видай себе.",
     dosTown: 'Говори про місце так, щоб свої зрозуміли, а вбивця ні.',
+    dosTownN: 'Говори про місце так, щоб свої зрозуміли, а вбивці ні.',
     dosKiller: 'Твоє завдання — вгадати місце.',
     listen: 'Слухайте, хто справді знає місце.',
     noteTown: 'Хто говорить так, наче не знає місця?',
@@ -20,6 +22,18 @@ const RP = (() => {
     survived: 'Убивця вцілів після обох арештів.',
     fewLeft: 'Мирних лишилося надто мало.',
   };
+  // коли вбивць кілька (як шпигунів у класиці: з 7 гравців двоє, з 9 — троє)
+  const REASON_N = {
+    caught: 'Усіх убивць заарештовано, а місце вони не назвали.',
+    wrong: 'Убивці так і не згадали місце.',
+    guessed: 'Один із убивць згадав місце.',
+    survived: 'Хтось із убивць вцілів після трьох арештів.',
+    fewLeft: 'Мирних лишилося надто мало.',
+  };
+  const many = s => (s.spies || 1) > 1;
+  const reasonOf = (s, r) => ((many(s) ? REASON_N : REASON)[r] || '');
+  // спільники вбивці: ролі (й імена, коли вже назвались)
+  const partnersOf = m => ((m.rp && m.rp.partners) || []).map(x => x.role + (x.name ? ` (${x.name})` : '')).join(', ');
 
   // ---------- дрібні будівельні блоки ----------
   const SAME = { 'А': 'A', 'В': 'B', 'Е': 'E', 'К': 'K', 'М': 'M', 'Н': 'H', 'О': 'O', 'Р': 'P', 'С': 'C', 'Т': 'T', 'Х': 'X', 'І': 'I' };
@@ -82,11 +96,13 @@ const RP = (() => {
         <div class="r-pola" style="--r:-4deg;width:80px;padding:5px 5px 18px;flex:none"><div class="ph blank" style="--h:84px"><img src="${A}fingerprint.webp" alt="" style="width:52px;position:absolute;left:10px;top:6px;opacity:.85"></div><div class="nm" style="font-size:14px;bottom:0">твій відбиток</div></div>
         <dl class="r-dl" style="margin:0;flex:1;min-width:0"><dt>Тема</dt><dd>${esc(s.theme)}</dd><dt>Локація</dt><dd>${killer ? '<span class="r-blot" aria-label="не пам\'ятаєш"></span>' : esc(m.location)}</dd><dt>Роль</dt><dd>${esc(m.rp.role)}</dd></dl>
       </div>
-      <div class="r-remind" style="margin-right:64px">${killer ? TXT.idKiller : TXT.idTown}</div></div></div>`;
+      ${killer && partnersOf(m) ? `<div class="r-remind" style="margin-right:64px">Твої спільники: <b>${esc(partnersOf(m))}</b>. Вони теж не пам'ятають місця.</div>` : ''}
+      <div class="r-remind" style="margin-right:64px">${killer ? TXT.idKiller : many(s) ? TXT.idTownN(s.spies) : TXT.idTown}</div></div></div>`;
   }
-  function dossierCard(m) {
+  function dossierCard(m, s) {
+    const pt = m.isSpy && partnersOf(m);
     return `<div class="r-card evidence" style="width:calc(100% + 4px);margin-left:-2px;--s:.52"><div class="r-lbl">${m.isSpy ? 'Легенда' : 'Досьє'}</div>
-      <div class="r-in r-prose">${rich(m.rp.text)}<div class="r-remind" style="margin-right:74px">${m.isSpy ? TXT.dosKiller : TXT.dosTown}</div></div></div>`;
+      <div class="r-in r-prose">${rich(m.rp.text)}${pt ? `<div class="r-remind">Спільники: <b>${esc(pt)}</b></div>` : ''}<div class="r-remind" style="margin-right:74px">${m.isSpy ? TXT.dosKiller : s && many(s) ? TXT.dosTownN : TXT.dosTown}</div></div></div>`;
   }
 
   function phone(s, m) {
@@ -105,7 +121,7 @@ const RP = (() => {
         if (!step.dossier) return `${hud(caseL, `${n} гравців`, { tools: false })}${idCard(s, m)}
           <div class="r-grow"><img class="r-abs" src="${A}boots-chalk.webp" alt="" style="left:10px;top:6px;width:70px;opacity:.18;transform:rotate(-20deg)"><img class="r-abs" src="${A}stamp.webp" alt="" style="right:6px;top:-16px;width:78px;transform:rotate(14deg)"></div>
           ${foot(`<div class="r-mono">Тримай телефон так, щоб ніхто не бачив.</div>${btn("Запам'ятав", 'data-rp="dossier-step"')}`)}`;
-        return `${hud(m.isSpy ? 'Легенда' : 'Досьє', esc(m.rp.role), { tools: false })}${dossierCard(m)}<div class="r-grow"></div>
+        return `${hud(m.isSpy ? 'Легенда' : 'Досьє', esc(m.rp.role), { tools: false })}${dossierCard(m, s)}<div class="r-grow"></div>
           ${foot(btn('Готовий', 'data-rp="ready"'))}`;
       }
       case 'names': {
@@ -155,7 +171,7 @@ const RP = (() => {
         if (!m.alive) return `${head}${out(m)}${ransom('Арешт', 34, 'margin-top:8px')}<div class="r-hint r-center">Інші голосують…</div>${foot(hostSkip(s))}`;
         const cands = s.players.filter(p => p.alive && p.id !== m.id && (!s.cands || s.cands.includes(p.id)));
         return `${head}${s.notice ? `<div class="r-center">${dymo(s.notice, 'blk', '--r:1deg')}</div>` : ''}${ransom('Кого арештувати?', 27, 'margin-top:4px')}
-          <div class="r-hint r-center" style="margin-top:-4px">${TXT.vote}</div>
+          <div class="r-hint r-center" style="margin-top:-4px">${TXT.vote}${s.need > 1 ? ' Цього разу арештують двох, за кого найбільше голосів.' : ''}</div>
           <div class="r-wall" style="--c:${cands.length > 4 ? 3 : 2}">${cands.map((p, i) => `<button class="r-pw" data-vote="${p.id}" aria-pressed="${m.vote === p.id}">${pola(s, p.id, { w: 0, h: 0, r: tilt(i) })}${m.vote === p.id ? `<img class="r-cross" src="${A}crosshair.webp" alt="твій голос">` : ''}<span class="r-dymo blk r-role">${esc(roleOf(s, p.id))}</span></button>`).join('')}</div>
           ${foot(`<div class="r-mono">${m.vote ? `Твій голос: ${esc(Pl(s, m.vote).char || Pl(s, m.vote).name)}. Можна змінити.` : 'Торкнись фото того, кого арештувати.'}</div>${hostSkip(s)}`)}`;
       }
@@ -170,11 +186,11 @@ const RP = (() => {
       }
       case 'guess':
         if (m.canGuess) return `${hud('Шанс убивці', '')}${ransom('Твій шанс', 34, 'margin-top:8px')}
-          ${paper('tack', `<div class="r-narr">Назви місце, де це сталося. Вгадаєш — перемога. Помилишся — програш.${m.alive ? ' Можна не ризикувати й грати далі.' : ''}</div>`, { r: -1, st: 'margin-top:10px' })}
+          ${paper('tack', `<div class="r-narr">Назви місце, де це сталося. Вгадаєш — перемога${many(s) ? ' для всіх убивць' : ''}. Помилишся — ${many(s) ? 'вибуваєш' : 'програш'}.${m.alive ? ' Можна не ризикувати й грати далі.' : ''}</div>`, { r: -1, st: 'margin-top:10px' })}
           <input class="r-input" id="txt" maxlength="60" placeholder="Місце…" autocomplete="off">
           ${btn('Ризикнути', 'id="send"')}<button class="r-link" data-rp="skip">Не ризикувати</button>${foot('')}`;
         if (m.isSpy) return `${hud('Шанс убивці', '')}<div class="r-grow"></div><div class="r-hint r-center">${m.guessed ? `Твоя здогадка: «${esc(m.guessed)}».` : 'Чекаємо…'}</div>${foot('')}`;
-        return `${hud('Шанс убивці', '')}${out(m)}${ransom('Тиша', 40, 'margin-top:40px')}<div class="r-hint r-center" style="margin-top:12px">Убивця вирішує, чи називати місце…</div><div class="r-grow"></div>${foot(hostSkip(s))}`;
+        return `${hud('Шанс убивці', '')}${out(m)}${ransom('Тиша', 40, 'margin-top:40px')}<div class="r-hint r-center" style="margin-top:12px">${many(s) ? 'Убивці вирішують' : 'Убивця вирішує'}, чи називати місце…</div><div class="r-grow"></div>${foot(hostSkip(s))}`;
       case 'verdict':
         if (m.isSpy) return `${hud('Здогадка', '')}<div class="r-grow"></div><div class="r-hint r-center">Ти сказав «${esc(s.guess)}». Мирні вирішують…</div>${foot('')}`;
         if (m.verdict !== null) return `${hud('Здогадка', '')}<div class="r-grow"></div><div class="r-hint r-center">Твоє рішення: ${m.verdict ? 'зарахувати' : 'не зараховувати'}. Чекаємо інших…</div>${foot('')}`;
@@ -183,14 +199,16 @@ const RP = (() => {
           <div class="r-hint r-center" style="margin-top:6px">Чесно: це те саме місце?</div><div class="r-grow"></div>
           ${foot(`<div class="r-btns2">${btn('Так', 'data-verdict="1"')}${btn('Ні', 'data-verdict="0"')}</div>`)}`;
       case 'end': {
-        const e = s.end, spyWon = e.winner === 'spy', iWon = m.isSpy ? spyWon : !spyWon, killer = e.spyIds[0];
-        const guess = e.guess ? `Здогадка вбивці: «${esc(e.guess)}». ${e.reason === 'guessed' ? 'Вгадав.' : 'Не вгадав.'}` : 'Убивця місце не називав.';
+        const e = s.end, spyWon = e.winner === 'spy', iWon = m.isSpy ? spyWon : !spyWon, ks = e.spyIds, mk = ks.length > 1;
+        const guess = endGuess(s, e);
         return `${hud(esc(e.location), 'справу закрито', { tools: false })}${ransom('Справу закрито', 28, 'margin-top:2px')}
-          <div class="r-center">${dymo(spyWon ? 'убивця втік' : 'убивцю викрито', spyWon ? 'blk' : '', '--r:-1deg')} ${dymo(iWon ? 'ти переміг' : 'поразка', iWon ? '' : 'blk', '--r:2deg')}</div>
-          ${paper('tall', `<div class="r-typed">${dropcap(rp.plan)}</div><div class="r-remind" style="margin-top:8px">${guess}${['wrong', 'guessed'].includes(e.reason) ? '' : ' ' + esc(REASON[e.reason] || '')}</div>`, { r: -1, label: 'як було задумано', st: 'margin-top:8px' })}
-          <div style="position:relative;min-height:150px;margin-top:4px"><div class="r-pw" style="display:inline-block">${pola(s, killer, { w: 118, h: 74, r: -6, pin: false, meId: m.id, extra: `<img src="${A}handprint.webp" alt="" style="position:absolute;left:70px;top:4px;width:50px;transform:rotate(20deg);opacity:.9;z-index:6">` })}</div>
-            <div style="margin-top:10px;max-width:calc(100% - 140px)">${dymo('убивця', '', '--r:-3deg')}<div class="r-who" style="font-size:22px">${esc(rp.killer)}</div></div>
-            <img class="r-abs r-sticker" src="${A}det-squint.webp" alt="" style="right:-10px;top:-6px;width:140px;transform:rotate(7deg);z-index:13"></div>
+          <div class="r-center">${dymo(endTag(spyWon, mk), spyWon ? 'blk' : '', '--r:-1deg')} ${dymo(iWon ? 'ти переміг' : 'поразка', iWon ? '' : 'blk', '--r:2deg')}</div>
+          ${paper('tall', `<div class="r-typed">${dropcap(rp.plan)}</div><div class="r-remind" style="margin-top:8px">${guess}${['wrong', 'guessed'].includes(e.reason) ? '' : ' ' + esc(reasonOf(s, e.reason))}</div>`, { r: -1, label: 'як було задумано', st: 'margin-top:8px' })}
+          ${mk ? `<div style="position:relative;margin-top:4px">${dymo('убивці', '', '--r:-3deg')}<div class="r-wall" style="--c:${ks.length};margin-top:6px">${ks.map((id, i) => `<div class="r-pw">${pola(s, id, { w: 0, h: 64, r: tilt(i), pin: false, meId: m.id })}<span class="r-dymo blk r-role">${esc(roleOf(s, id))}</span></div>`).join('')}</div>
+            <img class="r-abs r-sticker" src="${A}det-squint.webp" alt="" style="right:-14px;top:-40px;width:96px;transform:rotate(7deg);z-index:13"></div>`
+          : `<div style="position:relative;min-height:150px;margin-top:4px"><div class="r-pw" style="display:inline-block">${pola(s, ks[0], { w: 118, h: 74, r: -6, pin: false, meId: m.id, extra: `<img src="${A}handprint.webp" alt="" style="position:absolute;left:70px;top:4px;width:50px;transform:rotate(20deg);opacity:.9;z-index:6">` })}</div>
+            <div style="margin-top:10px;max-width:calc(100% - 140px)">${dymo('убивця', '', '--r:-3deg')}<div class="r-who" style="font-size:22px">${esc(roleOf(s, ks[0]))}</div></div>
+            <img class="r-abs r-sticker" src="${A}det-squint.webp" alt="" style="right:-10px;top:-6px;width:140px;transform:rotate(7deg);z-index:13"></div>`}
           <div class="r-grow"></div>
           ${foot(s.amHost ? `${btn('Нова справа', 'data-rp="start"')}<button class="r-link" data-rp="lobby">У лобі</button>` : `<div class="r-mono">Нову справу почне ${esc(Pl(s, s.hostId).name)}.</div><button class="r-link" id="leaveBtn">Вийти з кімнати</button>`)}`;
       }
@@ -255,29 +273,39 @@ const RP = (() => {
       case 'vote':
         return `${H('Арешт', `голосів: ${doneOf(s, s.players.filter(p => p.alive).map(p => p.id))}`)}${s.notice ? `<div class="r-abs" style="left:0;right:0;top:140px;text-align:center">${dymo(s.notice, 'blk')}</div>` : ''}
           ${ransom('Кого арештувати?', 56, 'position:absolute;left:0;right:0;top:62px')}${tvWall({ mark: true, roles: true, st: 'top:200px', only: s.players.filter(p => p.alive && (!s.cands || s.cands.includes(p.id))).map(p => p.id) })}
-          <div class="r-abs r-hint" style="left:60px;bottom:14px;font-size:20px">${TXT.vote} Голосуйте на телефонах.</div>${skip()}`;
+          <div class="r-abs r-hint" style="left:60px;bottom:14px;font-size:20px">${TXT.vote}${s.need > 1 ? ' Цього разу арештують двох.' : ''} Голосуйте на телефонах.</div>${skip()}`;
       case 'voteResult': {
         const outs = (s.res && s.res.outs) || [];
         return `${H('Арешт')}${ransom(outs.length ? 'Арештовано' : 'Нікого не арештували', 56, 'position:absolute;left:0;right:0;top:66px')}${tvWall({ roles: true, cross: outs, st: 'top:200px' })}
           <div class="r-abs r-hint" style="left:60px;bottom:14px;font-size:20px">Хто це насправді — стане відомо далі.</div>${act('Далі')}`;
       }
       case 'guess':
-        return `${H('Шанс убивці')}${ransom('Тиша в залі', 70, 'position:absolute;left:0;right:0;top:220px')}<div class="r-abs r-hint" style="left:0;right:0;top:340px;text-align:center">Убивця може назвати місце. Вгадає — перемога. Помилиться — програш.</div>${skip()}`;
+        return `${H('Шанс убивці')}${ransom('Тиша в залі', 70, 'position:absolute;left:0;right:0;top:220px')}<div class="r-abs r-hint" style="left:0;right:0;top:340px;text-align:center">${many(s) ? 'Кожен із убивць може назвати місце. Хтось вгадає — вони перемогли. Хто помилиться — вибуває.' : 'Убивця може назвати місце. Вгадає — перемога. Помилиться — програш.'}</div>${skip()}`;
       case 'verdict':
         return `${H('Здогадка')}${ransom('Убивця каже', 56, 'position:absolute;left:0;right:0;top:120px')}
           ${paper('tack', `<div class="r-narr" style="font-size:40px;text-align:center">«${esc(s.guess)}»</div>`, { r: -1, st: 'position:absolute;left:340px;top:230px;width:600px' })}
           <div class="r-abs r-hint" style="left:0;right:0;top:470px;text-align:center">Мирні вирішують на телефонах, чи це те саме місце.</div>`;
       case 'end': {
-        const e = s.end, spyWon = e.winner === 'spy', killer = e.spyIds[0];
-        const guess = e.guess ? `Здогадка вбивці: «${esc(e.guess)}». ${e.reason === 'guessed' ? 'Вгадав.' : 'Не вгадав.'}` : 'Убивця місце не називав.';
+        const e = s.end, spyWon = e.winner === 'spy', ks = e.spyIds, mk = ks.length > 1;
+        const guess = endGuess(s, e);
+        // кілька вбивць: менші фото з ролями, сходинкою в лівій колонці
+        const ph = mk ? { w: ks.length > 2 ? 150 : 180, h: ks.length > 2 ? 100 : 130 } : { w: 250, h: 190 };
+        const pics = ks.map((id, i) => `<div class="r-abs" style="left:${mk ? 40 + (i % 2) * 170 : 70}px;top:${mk ? 140 + i * (ks.length > 2 ? 150 : 190) : 170}px;z-index:${12 + i}">${pola(s, id, { ...ph, r: mk ? tilt(i) : -6, pin: false, extra: i ? '' : `<img src="${A}handprint.webp" alt="" style="position:absolute;left:${ph.w - 90}px;top:10px;width:${mk ? 60 : 90}px;transform:rotate(20deg);opacity:.9;z-index:6">` })}${mk ? `<span class="r-dymo blk r-role">${esc(roleOf(s, id))}</span>` : ''}</div>`).join('');
         return `${H(e.location)}${ransom('Справу закрито', 52, 'position:absolute;left:0;right:0;top:60px')}
-          ${paper('tall', `<div class="r-typed">${dropcap(rp.plan)}</div><div class="r-remind">${guess}${['wrong', 'guessed'].includes(e.reason) ? '' : ' ' + esc(REASON[e.reason] || '')}</div>`, { r: -1, label: 'як було задумано', st: 'position:absolute;left:420px;top:150px;width:780px' })}
-          <div class="r-abs" style="left:70px;top:170px;z-index:12">${pola(s, killer, { w: 250, h: 190, r: -6, pin: false, extra: `<img src="${A}handprint.webp" alt="" style="position:absolute;left:160px;top:10px;width:90px;transform:rotate(20deg);opacity:.9;z-index:6">` })}</div>
-          <img class="r-abs r-sticker" src="${A}det-squint.webp" alt="" style="left:290px;top:300px;width:150px;transform:rotate(7deg);z-index:13"><div class="r-abs" style="left:76px;top:470px;width:320px">${dymo(spyWon ? 'убивця втік' : 'убивцю викрито', spyWon ? 'blk' : '')}<div class="r-who">${esc(rp.killer)}</div><div class="r-next" style="font-size:16px">Локація: ${esc(e.location)}</div></div>
+          ${paper('tall', `<div class="r-typed">${dropcap(rp.plan)}</div><div class="r-remind">${guess}${['wrong', 'guessed'].includes(e.reason) ? '' : ' ' + esc(reasonOf(s, e.reason))}</div>`, { r: -1, label: 'як було задумано', st: 'position:absolute;left:420px;top:150px;width:780px' })}
+          ${pics}
+          <img class="r-abs r-sticker" src="${A}det-squint.webp" alt="" style="left:${mk ? 300 : 290}px;top:${mk ? 520 : 300}px;width:${mk ? 120 : 150}px;transform:rotate(7deg);z-index:20">${mk ? `<div class="r-abs" style="left:40px;top:96px">${dymo(endTag(spyWon, true), spyWon ? 'blk' : '')}</div>` : `<div class="r-abs" style="left:76px;top:470px;width:320px">${dymo(endTag(spyWon, false), spyWon ? 'blk' : '')}<div class="r-who">${esc(roleOf(s, ks[0]))}</div><div class="r-next" style="font-size:16px">Локація: ${esc(e.location)}</div></div>`}
           ${s.amHost ? `<div class="r-actions" style="display:flex;gap:16px;align-items:center;width:520px"><button class="r-link" data-host="lobby" style="margin:0">У лобі</button><div style="flex:1">${btn('Нова справа', 'data-host="start"')}</div></div>` : ''}`;
       }
     }
     return H('');
+  }
+  const endTag = (spyWon, mk) => (mk ? (spyWon ? 'убивці втекли' : 'убивць викрито') : (spyWon ? 'убивця втік' : 'убивцю викрито'));
+  // остання здогадка й хто її назвав (якщо вбивць кілька)
+  function endGuess(s, e) {
+    if (!e.guess) return many(s) ? 'Убивці місце не називали.' : 'Убивця місце не називав.';
+    const by = e.guessBy && many(s) ? ` (${esc(roleOf(s, e.guessBy))})` : '';
+    return `Здогадка вбивці${by}: «${esc(e.guess)}». ${e.reason === 'guessed' ? 'Вгадав.' : 'Не вгадав.'}`;
   }
   const cut = (t, n) => { const v = String(t || ''); return v.length > n ? v.slice(0, v.lastIndexOf(' ', n)) + '…' : v; };
 
@@ -374,7 +402,7 @@ const RP = (() => {
   // досьє ще раз (кнопка «досьє» в шапці)
   function showDossier(s, m, leave) {
     const o = document.createElement('div'); o.className = 'r-ov';
-    o.innerHTML = `<div class="rpv">${idCard(s, m)}${dossierCard(m)}${btn('Сховати', 'data-x')}<button class="r-link" data-leave>Вийти з гри</button></div>`;
+    o.innerHTML = `<div class="rpv">${idCard(s, m)}${dossierCard(m, s)}${btn('Сховати', 'data-x')}<button class="r-link" data-leave>Вийти з гри</button></div>`;
     document.body.append(o); mount(o);
     o.querySelector('[data-x]').onclick = () => o.remove();
     o.querySelector('[data-leave]').onclick = () => { o.remove(); leave(); };
@@ -385,7 +413,7 @@ const RP = (() => {
   function lobbyTabs(s) {
     const rp = s.settings.mode === 'roleplay', ed = s.amHost, [a, b] = s.rpRange || [4, 12], n = s.players.length;
     return `<div class="mode-tabs" role="tablist">${[['classic', 'Класика'], ['roleplay', 'Рольовий']].map(([k, l]) => `<button role="tab" class="opt-chip ${s.settings.mode === k || (!s.settings.mode && k === 'classic') ? 'on' : ''}" ${ed ? `data-mode="${k}"` : 'disabled'} aria-selected="${(s.settings.mode || 'classic') === k}">${l}</button>`).join('')}</div>
-      ${rp ? `<p class="fine">Рольовий: серед вас убивця — він знає тему, але не пам'ятає місця. Кожен отримує роль і досьє, ведучий читає сцени. Сценарій під вашу кількість гравців: від ${a} до ${b}${n && (n < a || n > b) ? ` — <b class="acc">зараз ${n}</b>` : ''}.</p>` : ''}`;
+      ${rp ? `<p class="fine">Рольовий: серед вас убивця (з 7 гравців двоє, з 9 — троє) — він знає тему, але не пам'ятає місця. Кожен отримує роль і досьє, ведучий читає сцени. Сценарій під вашу кількість гравців: від ${a} до ${b}${n && (n < a || n > b) ? ` — <b class="acc">зараз ${n}</b>` : ''}.</p>` : ''}`;
   }
 
   return { phone, tv, mount, note, showDossier, lobbyTabs,

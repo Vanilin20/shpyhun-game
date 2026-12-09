@@ -117,7 +117,7 @@ function view() {
           ${isLocalHost && (s.lanUrls || []).length > 1 ? `<button class="linkbtn" id="nextUrl">Телефони не відкривають? Інша адреса</button>` : ''}
         </div>
         <div style="display:grid;gap:18px;align-content:start">
-          <h1 class="headline left">${ransom('Збір товариства', 46)}<small>Скануйте QR і заходьте. ${s.settings.mode === 'roleplay' ? `Рольова справа: від ${(s.rpRange || [4])[0]} до ${(s.rpRange || [0, 12])[1]} гравців, серед вас один убивця.` : s.spies > 1 ? `У грі буде <b class="acc">${s.spies === 3 ? 'три' : 'два'} шпигуни</b>.` : 'Від 3 до 12 гравців, від 7 — два шпигуни, від 9 — три.'}</small></h1>
+          <h1 class="headline left">${ransom('Збір товариства', 46)}<small>Скануйте QR і заходьте. ${s.settings.mode === 'roleplay' ? `Рольова справа: від ${(s.rpRange || [4])[0]} до ${(s.rpRange || [0, 12])[1]} гравців, ${s.spies > 1 ? `серед вас <b class="acc">${s.spies === 3 ? 'троє' : 'двоє'} вбивць</b>` : 'від 7 — двоє вбивць, від 9 — троє'}.` : s.spies > 1 ? `У грі буде <b class="acc">${s.spies === 3 ? 'три' : 'два'} шпигуни</b>.` : 'Від 3 до 12 гравців, від 7 — два шпигуни, від 9 — три.'}</small></h1>
           <section class="present"><div class="sec-head"><span>Присутні · ${s.players.length} / ${s.maxPlayers}</span></div>
           <div class="plist cols">${s.players.length ? s.players.map((p, i) => `
             <div class="prow ${p.online ? '' : 'off'}" style="--i:${i}">${av(p)}<span class="nm">${esc(p.name)}</span><span class="lead"></span>${p.id === s.hostId ? '<span class="tag">♛ редактор</span>' : ''}

@@ -42,7 +42,7 @@ const assert = (c, m) => { if (!c) { console.log('FAIL:', m); process.exitCode =
   assert(ids.every(id => views[id].me.rp && views[id].me.rp.text && views[id].me.rp.role === hostV.rp.roleOf[id]), 'кожен бачить своє досьє');
   assert(!views[spy].me.rp.text.includes('▓▓▓▓') && town.every(id => views[id].me.rp.text.includes('▓▓▓▓')), 'плями лише в досьє мирних, у легенді вбивці їх нема');
   assert(!JSON.stringify(views[town[0]]).includes(views[town[1]].me.rp.text), 'чужого досьє не видно');
-  assert(!hostV.rp.plan && !hostV.rp.killer, '«як було задумано» й роль убивці до кінця приховані');
+  assert(!hostV.rp.plan && !hostV.rp.killers, '«як було задумано» й роль убивці до кінця приховані');
 
   await next('rpIntro'); await wait(200);
   assert(hostV.phase === 'roles', 'після зачину — посвідчення');
@@ -106,7 +106,7 @@ const assert = (c, m) => { if (!c) { console.log('FAIL:', m); process.exitCode =
   for (const id of town) await post({ action: 'verdict', id, yes: false });
   await wait(250);
   assert(hostV.phase === 'end' && hostV.end.winner === 'town', 'вбивцю викрито — мирні перемогли');
-  assert(hostV.rp.plan && hostV.rp.killer === views[spy].me.rp.role, 'у кінці — як було задумано і роль убивці');
+  assert(hostV.rp.plan && hostV.rp.killers.join() === views[spy].me.rp.role, 'у кінці — як було задумано і роль убивці');
   assert(hostV.end.guess === 'Десь не там', 'здогадка вбивці в підсумку');
   assert(hostV.history[0].rp === hostV.rp.title, 'партія в архіві з назвою справи');
 

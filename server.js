@@ -161,9 +161,10 @@ function createRoom(code) {
   }
 
   // ---------- рольовий режим ----------
-  // Сценарій під точну кількість гравців; шпигун завжди отримує роль убивці. Партія:
-  // зачин → посвідчення й досьє → імена → сцени сценарію → обговорення → голосування → шанс убивці →
-  // (не вдалося) додатковий раунд → обговорення → друге голосування → як було задумано.
+  // Сценарій під точну кількість гравців; шпигуни завжди отримують ролі вбивць (їх стільки ж, скільки
+  // шпигунів у класиці: 1, з 7 гравців 2, з 9 гравців 3). Партія: зачин → посвідчення й досьє → імена →
+  // сцени сценарію → обговорення → голосування → шанс убивць → (хтось на волі) додатковий раунд →
+  // обговорення → наступне голосування → як було задумано. Голосування й вгадування — як у класиці.
   const rpSc = () => (S.rp ? ROLEPLAY.find(s => s.id === S.rp.id) : null);
   const pidOf = role => Object.keys(S.rp.roleOf).find(id => S.rp.roleOf[id] === role && byId(id) && !byId(id).left) || null;
   function startRp() {
@@ -176,11 +177,13 @@ function createRoom(code) {
     const best = Math.min(...pool.map(score));
     const sc = pickOne(pool.filter(x => score(x) === best));
     room.rpPlayed = room.rpPlayed.filter(x => x !== sc.id).concat(sc.id).slice(-60);
-    const spy = pickOne(players), others = shuffle(sc.roles.filter(r => r !== sc.killer)), roleOf = { [spy.id]: sc.killer };
-    players.filter(p => p !== spy).forEach((p, i) => { roleOf[p.id] = others[i]; });
+    const spies = shuffle(players).slice(0, sc.killers.length), roleOf = {};
+    const others = shuffle(sc.roles.filter(r => !sc.killers.includes(r)));
+    spies.forEach((p, i) => { roleOf[p.id] = sc.killers[i]; });
+    players.filter(p => !spies.includes(p)).forEach((p, i) => { roleOf[p.id] = others[i]; });
     players.forEach(p => { p.alive = true; p.char = ''; });
     clearTimer();
-    S = { tally: null, phase: 'rpIntro', theme: sc.theme, location: sc.location, spyIds: [spy.id], sub: {}, voteNo: 1, notice: '', endsAt: 0, game: rid(3), bonus: [], rp: { id: sc.id, roleOf } };
+    S = { tally: null, phase: 'rpIntro', theme: sc.theme, location: sc.location, spyIds: spies.map(p => p.id), sub: {}, voteNo: 1, notice: '', endsAt: 0, game: rid(3), bonus: [], rp: { id: sc.id, roleOf } };
     setTimer(T('rpIntro'), toRoles);
     return null;
   }
@@ -207,7 +210,8 @@ function createRoom(code) {
     rpScene(S.scene + 1);
   }
   function rpDiscuss() { S.phase = 'rpDiscuss'; S.stage = ''; S.order = null; setTimer(T('rpDiscuss'), () => toVote()); }
-  // додатковий раунд: кожен живий по черзі, у порядку ролей сценарію
+  // додатковий раунд перед кожним повторним голосуванням (свій у кожного): кожен живий по черзі, у порядку ролей
+  const rpExtraOf = sc => sc.extras[Math.min(sc.extras.length, Math.max(1, S.voteNo - 1)) - 1];
   function rpExtra() {
     S.phase = 'rpExtra'; S.stage = '';
     S.order = rpSc().roles.map(pidOf).filter(id => id && byId(id).alive); S.idx = 0;
@@ -412,9 +416,13 @@ function createRoom(code) {
     const maxVotes = S.spyIds.length > 1 ? 3 : 2;   // з двома шпигунами — до 3 голосувань
     if (S.voteNo >= maxVotes) return endGame('spy', 'survived');
     S.voteNo++;
-    if (S.rp) {   // у рольовому вбивця один: якщо гра йде далі, арештували не того
+    if (S.rp) {   // хтось із вбивць на волі: додатковий раунд і наступне голосування
+      // кожна частина — окреме речення: «Х — убивця! Y — не вбивця. Але на волі ще двоє.»
+      const parts = outs.length ? outs.map(o => (isSpy(o) ? `${nm(o)} — убивця!` : `${nm(o)} — не вбивця.`)) : ['Нікого не арештували.'];
+      for (const w of S.wrong || []) if (!outs.includes(w.by)) parts.push(`${nm(w.by)} — убивця, не згадав місце й вибуває.`);
+      if (outs.some(isSpy) || (S.wrong || []).length) parts.push(spiesLeft > 1 ? `Але на волі ще ${spiesLeft === 2 ? 'двоє' : 'троє'}.` : 'Але на волі ще один.');
       S.guess = ''; S.guessBy = null; S.tally = null;
-      S.notice = outs.length ? outs.map(o => `${nm(o)} — не вбивця`).join('. ') : 'Нікого не арештували';
+      S.notice = parts.join(' ');
       return rpExtra();
     }
     const parts = outs.length ? outs.map(o => (isSpy(o) ? `${nm(o)} — шпигун!` : `${nm(o)} — не шпигун`)) : ['Нікого не вигнали'];
@@ -762,7 +770,7 @@ function createRoom(code) {
     const v = {
       code: room.code, phase: ph, now: Date.now(), endsAt: S.endsAt || 0, paused: !!S.paused, pausedLeft: S.pausedLeft || 0, game: S.game || '',
       theme: ph === 'lobby' ? null : S.theme, hostId: room.hostId,
-      spies: ph === 'lobby' ? (room.settings.mode === 'roleplay' ? 1 : spyCount(players.length, room.settings.spies)) : S.spyIds.length, rpRange: [RP_MIN, RP_MAX], maxPlayers: MAX_PLAYERS,
+      spies: ph === 'lobby' ? spyCount(players.length, room.settings.mode === 'roleplay' ? 0 : room.settings.spies) : S.spyIds.length, rpRange: [RP_MIN, RP_MAX], maxPlayers: MAX_PLAYERS,
       notice: S.notice || '', voteNo: S.voteNo || 1, need: ph === 'vote' ? S.need || 1 : 1, extra: S.extra || null, slots: S.slots || null, pre: S.pre == null ? 1 : S.pre, slot: S.slot == null ? null : S.slot, lateIdx: S.lateIdx == null ? null : S.lateIdx,
       players: players.map(x => ({ id: x.id, name: x.name, alive: x.alive !== false, online: isOnline(x.id), char: showChars ? x.char : '', score: x.score || 0 })),
       settings: room.settings,
@@ -791,8 +799,8 @@ function createRoom(code) {
           after: S.stage === 'after' ? { text: c.after.text, by: S.asker || null, wait: Math.max(0, RP_AFTER_LOCK - (Date.now() - S.afterAt)) } : null };
         v.order = S.order; v.idx = S.idx; v.stage = S.stage;
       }
-      if (ph === 'rpExtra') { v.rp.extra = sc.extra; v.order = S.order; v.idx = S.idx; }
-      if (ph === 'end') { v.rp.plan = sc.plan; v.rp.killer = sc.killer; }
+      if (ph === 'rpExtra') { v.rp.extra = rpExtraOf(sc); v.order = S.order; v.idx = S.idx; }
+      if (ph === 'end') { v.rp.plan = sc.plan; v.rp.killers = sc.killers; }
     }
     if (ph === 'questions' || ph === 'items') { v.order = S.order; v.idx = S.idx; v.stage = S.stage; v.target = S.target || null; }
     if (ph === 'items' || ph === 'itemsDone') v.items = S.items;
@@ -822,7 +830,12 @@ function createRoom(code) {
         vote: S.votes ? S.votes[p.id] || null : null,
         verdict: S.verdict && p.id in S.verdict ? S.verdict[p.id] : null,
       };
-      if (sc && S.rp.roleOf[p.id]) { const role = S.rp.roleOf[p.id]; v.me.rp = { role, text: sc.dossier[role] || '' }; }
+      if (sc && S.rp.roleOf[p.id]) {
+        const role = S.rp.roleOf[p.id];
+        v.me.rp = { role, text: sc.dossier[role] || '' };
+        // вбивці знають одне одного, як шпигуни в класиці: ролі спільників (ім'я — коли вже назвались)
+        if (inGame && isSpy(p.id)) v.me.rp.partners = S.spyIds.filter(x => x !== p.id).map(x => ({ id: x, role: S.rp.roleOf[x], name: showChars ? nm(x) : '' }));
+      }
       if ((ph === 'drawing' || ph === 'scene') && v.me.mine) v.me.mine = true;   // картинку назад не шлемо
     } else v.me = null;
     return v;

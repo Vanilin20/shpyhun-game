@@ -58,17 +58,19 @@ for (const f of fs.readdirSync(POOL).filter(f => f.endsWith('.md')).sort()) {
     const head = sc.match(/^## (\d+-\d+) · «(.+?)»/);
     const id = head[1], title = head[2], players = +id.split('-')[0];
     const field = name => { const m = sc.match(new RegExp(`- \\*\\*${name}:\\*\\* (.+)`)); return m ? m[1].trim() : ''; };
-    const theme = field('Тема'), location = field('Локація'), intro = unq(field('Зачин')), killer = field('Роль злочинця');
+    const theme = field('Тема'), location = field('Локація'), intro = unq(field('Зачин'));
+    const killers = (field('Ролі злочинців') || field('Роль злочинця')).split(/,\s*/).filter(Boolean);
     const roles = [...sc.matchAll(/^\| ([^|]+?) \| [^|]+ \|$/gm)].map(m => m[1].trim()).filter(r => r !== 'Роль' && !/^-+$/.test(r));
     const keys = roles.map(r => ALIAS[r.toLowerCase()] || [r.toLowerCase().split(/\s+/)[0]]);
     const bad = msg => problems.push(`${id}: ${msg}`);
     if (!THEMES[theme] || !THEMES[theme].includes(location)) bad('тема чи локація не з класики');
     if (roles.length !== players) bad('кількість ролей');
-    if (!roles.includes(killer)) bad('роль злочинця');
+    if (!killers.length || killers.some(k => !roles.includes(k))) bad('роль злочинця');
+    if (killers.length !== (players >= 9 ? 3 : players >= 7 ? 2 : 1)) bad('кількість злочинців');
 
     const dossier = {};
     for (const r of roles) {
-      const h = r === killer ? `**${r} — легенда злочинця.**` : `**${r}.**`;
+      const h = killers.includes(r) ? `**${r} — легенда злочинця.**` : `**${r}.**`;
       const line = sc.split('\n').find(l => l.startsWith(h));
       if (!line) bad(`немає досьє «${r}»`); else dossier[r] = line.slice(h.length).trim();
     }
@@ -88,11 +90,12 @@ for (const f of fs.readdirSync(POOL).filter(f => f.endsWith('.md')).sort()) {
     });
     const all = scenes.flatMap(s => s.speakers);
     if (all.length !== roles.length || roles.some(r => all.filter(x => x === r).length !== 1)) bad('мовці в сценах не збігаються з ролями — допиши в SPEAKERS');
-    const ex = (rest || '').match(/\*\*Додатковий раунд · (.+?)\.\*\*[\s\S]*?^Ведучий: (.+)$/m);
-    if (!ex) bad('немає додаткового раунду');
+    // додаткові раунди: перед другим голосуванням, а з кількома вбивцями — ще й перед третім
+    const extras = [...(rest || '').matchAll(/\*\*Додатковий раунд[^·*]*· (.+?)\.\*\*[\s\S]*?^Ведучий: (.+)$/gm)].map(m => ({ title: m[1], host: unq(m[2]) }));
+    if (extras.length !== (killers.length > 1 ? 2 : 1)) bad('кількість додаткових раундів');
     const plan = ((rest || '').match(/^\*\*Як було задумано\.\*\* (.+)$/m) || [])[1] || '';
     if (!plan) bad('немає «Як було задумано»');
-    out.push({ id, title, players, theme, location, intro, killer, roles, dossier, scenes, extra: ex ? { title: ex[1], host: unq(ex[2]) } : null, plan });
+    out.push({ id, title, players, theme, location, intro, killers, roles, dossier, scenes, extras, plan });
   }
 }
 
