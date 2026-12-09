@@ -627,8 +627,10 @@ function hostbarHtml() {
 function render() {
   const s = st, m = me();
   chrome(true);
-  const rpOn = !!(s.rp && s.phase !== 'lobby');
+  const rpLobby = s.phase === 'lobby' && s.settings.mode === 'roleplay';
+  const rpOn = !!(s.rp && s.phase !== 'lobby') || rpLobby;
   document.body.classList.toggle('rp', rpOn);
+  if (rpLobby) return renderRpLobby();
   if (rpOn) return renderRp();
   RP.note(s, m, false);
   $('#codeChip').textContent = s.code;
@@ -704,6 +706,17 @@ function renderRp() {
   const tk = turn ? [s.game, s.phase, s.stage, s.idx, s.rp.scene && s.rp.scene.i].join() : '';
   if (tk && tk !== buzzed) { buzzed = tk; buzz([80, 60, 80]); Sound.turn(); }
   Timer.tick();
+}
+function renderRpLobby() {
+  const s = st, m = me();
+  RP.note(s, m, false); $('#overlay').hidden = true;
+  const key = JSON.stringify(['rpLobby', s.code, s.hostId, s.amHost, s.settings, s.maxPlayers, s.players.map(p => [p.id, p.name, p.online]), Sound.on]);
+  if (key === lastKey) return;
+  lastKey = key; lastPhase = '';
+  $('#main').innerHTML = `<div class="rpv r-lobby">${RP.lobby(s, m, qrSvg(shareLink()))}</div>`;
+  bind();
+  $('#main').querySelectorAll('[data-rp="start"]').forEach(b => b.onclick = () => { b.disabled = true; api('start'); });
+  RP.mount($('#main'));
 }
 function bindRp() {
   const main = $('#main'), s = st;

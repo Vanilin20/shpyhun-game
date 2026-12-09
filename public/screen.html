@@ -191,6 +191,20 @@ function actions() {
 // рольовий режим: сцена 1280×720, підганяємо під вікно
 const fitTv = () => { const v = $('.rpv.tv'); if (v) v.style.setProperty('--k', Math.min(innerWidth / 1280, innerHeight / 720)); };
 addEventListener('resize', fitTv);
+function renderRpLobby() {
+  const s = st, link = joinLink();
+  $('#foot').hidden = true;
+  const key = JSON.stringify(['rpLobby', s.code, s.amHost, s.settings, s.maxPlayers, s.players.map(p => [p.id, p.name, p.online]), urlIdx]);
+  if (key === lastKey) return;
+  lastKey = key; lastPhaseKey = '';
+  const extra = isLocalHost && (s.lanUrls || []).length > 1 ? '<button class="r-link" id="nextUrl" style="color:#5a2a1a;text-shadow:none">Телефони не відкривають? Інша адреса</button>' : '';
+  $('#main').innerHTML = `<div class="rpv tv">${RP.tvLobby(s, qrSvg(link), link.replace(/^https?:\/\//, ''), extra)}</div>`;
+  fitTv();
+  R.bindSettings($('#main'), s, act);
+  $('#main').querySelectorAll('[data-host]').forEach(b => b.onclick = () => { b.disabled = true; act(b.dataset.host); });
+  if ($('#nextUrl')) $('#nextUrl').onclick = () => { urlIdx++; lastKey = ''; render(); };
+  RP.mount($('#main'));
+}
 function renderRp() {
   const s = st;
   const key = JSON.stringify(['rp', s.game, s.phase, s.stage, s.idx, s.rp.scene && s.rp.scene.i, s.notice, s.guess, s.amHost, s.players.map(p => [p.id, p.char, p.alive, p.left]), s.named, s.done, s.res, s.end && s.end.reason]);
@@ -207,8 +221,10 @@ function renderRp() {
 }
 function render() {
   const s = st;
-  const rpOn = !!(s.rp && s.phase !== 'lobby');
+  const rpLobby = s.phase === 'lobby' && s.settings.mode === 'roleplay';
+  const rpOn = !!(s.rp && s.phase !== 'lobby') || rpLobby;
   document.body.classList.toggle('rp', rpOn);
+  if (rpLobby) return renderRpLobby();
   if (rpOn) return renderRp();
   $('#codeChip').textContent = s.code;
   $('#themeChip').textContent = s.theme ? `❧ Рубрика: ${s.theme} ❧` : '❧ Збір товариства ❧';

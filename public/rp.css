@@ -209,3 +209,18 @@ body.rp.tv{overflow:hidden}
 .r-join{all:unset;cursor:pointer;font:700 13px 'PT Mono';letter-spacing:.16em;text-transform:uppercase;color:#fff2e6;background:#141110;padding:12px 16px 10px;border-radius:2px;box-shadow:0 3px 6px #000a}
 .r-myrooms{margin-top:18px}
 .r-myrooms .sec-title{color:#f3dcbd;border-color:#e6c9a6aa}
+
+/* Лобі рольового режиму */
+.r-lobby{padding-top:22px}
+.r-ltabs button:disabled{cursor:default}
+.r-lqr{width:128px;margin:2px auto 8px;background:#fff;padding:6px;box-shadow:0 2px 4px #0004;transform:rotate(-1.5deg)}
+.r-lqr svg{display:block;width:100%;height:auto}
+.r-lrow{display:flex;gap:10px;justify-content:center;margin-top:12px}
+.r-lrow .r-join{padding:9px 12px 7px;font-size:11.5px}
+.r-lhead{display:flex;flex-direction:column;gap:4px;margin-top:6px;font:700 12px 'PT Mono';letter-spacing:.14em;text-transform:uppercase;color:#f3dcbd;text-shadow:0 1px 2px #000}
+.r-lhead span+span{font:italic 600 14.5px 'Lora';letter-spacing:0;text-transform:none;color:#f1cfa8}
+.r-pw{position:relative}
+.r-offl{opacity:.45}
+.r-kick{all:unset;cursor:pointer;position:absolute;top:-6px;right:-4px;z-index:4;width:24px;height:24px;border-radius:50%;background:#141110;color:#fff2e6;font:700 15px/24px 'PT Mono';text-align:center;box-shadow:0 2px 4px #000a}
+.r-llinks{display:flex;flex-wrap:wrap;justify-content:center;gap:0 18px}
+.r-llinks .r-link{margin:16px 0 0}

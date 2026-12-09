@@ -429,6 +429,46 @@ const RP = (() => {
         <a class="r-link" href="/screen">Є ноутбук чи ТВ? Великий екран →</a>
       </div>`;
   }
+  function startOk(s) { return s.settings.mode !== 'roleplay' || (s.players.filter(p => p.online).length >= (s.rpRange || [4])[0] && s.players.length <= (s.rpRange || [0, 12])[1]); }
+  // лобі рольового режиму: код справи, QR, підозрювані на стіні, кнопка ведучого
+  function lobby(s, m, qr) {
+    const ps = s.players, n = ps.length, [a, b] = s.rpRange || [4, 12], ed = s.amHost, host = ps.find(p => p.id === s.hostId) || { name: '?' };
+    const k = n >= 9 ? 3 : n >= 7 ? 2 : 1, ok = startOk(s);
+    const need = n < a ? `Потрібно ще ${a - n}: сценарії — від ${a} до ${b} гравців.` : n > b ? `Забагато: сценарії — до ${b} гравців.` : `Серед вас ${k === 1 ? 'один убивця' : k === 2 ? 'двоє вбивць' : 'троє вбивць'}.`;
+    const tabs = `<div class="home-tabs r-ltabs" role="tablist">${[['classic', 'Класика'], ['roleplay', 'Рольовий']].map(([x, l]) => `<button role="tab" class="${x === 'roleplay' ? 'on' : ''}" ${ed && x !== 'roleplay' ? `data-mode="${x}"` : ''} ${ed ? '' : 'disabled'} aria-selected="${x === 'roleplay'}">${l}</button>`).join('')}</div>`;
+    return `${tabs}
+      <div class="r-center" style="margin-top:4px">${dymo('код справи', 'blk', '--r:-1.5deg')}</div>
+      ${ransom(s.code, 54, 'margin-top:-2px')}
+      ${paper('tack', `<div class="r-lqr">${qr}</div>
+        <div class="r-typed r-center" style="font-size:14.5px">Друзі сканують код або відкривають посилання — з будь-якої мережі.</div>
+        <div class="r-lrow"><button class="r-join" id="shareBtn">Поділитися</button><button class="r-join" id="copyBtn">Скопіювати</button></div>`, { r: 1.2, st: 'margin:0 18px' })}
+      <div class="r-lhead"><span>Підозрювані · ${n} / ${s.maxPlayers}</span><span>${need}</span></div>
+      <div class="r-wall" style="--c:${n > 6 ? 3 : 2}">${ps.map((p, i) => `<div class="r-pw ${p.online ? '' : 'r-offl'}">${pola(s, p.id, { w: 0, h: 84, r: tilt(i), meId: m.id })}${p.id === s.hostId ? dymo('ведучий', '', 'position:absolute;right:-6px;bottom:52px;transform:rotate(-5deg);font-size:10px;padding:3px 7px 2px;z-index:3') : ''}${ed && p.id !== m.id ? `<button class="r-kick" data-kick="${p.id}" aria-label="Прибрати ${esc(p.name)}">×</button>` : ''}</div>`).join('')}</div>
+      <div class="r-grow"></div>
+      ${foot(`${ed ? btn(`Відкрити справу · ${n}`, `data-rp="start" ${ok ? '' : 'disabled'}`) : `<div class="r-hint r-center">Чекаємо, поки ${esc(host.name)} відкриє справу.</div>`}
+        <div class="r-llinks"><button class="r-link" id="soundBtn">${Sound.on ? 'Звук: увімкнено' : 'Звук: вимкнено'}</button><button class="r-link" id="homeBtn">Мої кімнати</button><button class="r-link" id="leaveBtn">Вийти з кімнати</button></div>
+        <div class="r-mono r-center" style="margin:14px 0 0;font-weight:400;font-size:11.5px">Великий екран: ${esc(location.host)}/screen, код ${esc(s.code)}</div>`, true)}`;
+  }
+  // лобі на великому екрані (сцена 1280×720)
+  function tvLobby(s, qr, link, extra = '') {
+    const ps = s.players, n = ps.length, [a, b] = s.rpRange || [4, 12], ed = s.amHost;
+    const k = n >= 9 ? 3 : n >= 7 ? 2 : 1, ok = startOk(s);
+    const need = n < a ? `Потрібно ще ${a - n}: сценарії — від ${a} до ${b} гравців.` : n > b ? `Забагато: сценарії — до ${b} гравців.` : `Серед вас ${k === 1 ? 'один убивця' : k === 2 ? 'двоє вбивць' : 'троє вбивць'}.`;
+    const tabs = `<div class="home-tabs r-ltabs" role="tablist" style="position:absolute;left:40px;top:28px;width:380px">${[['classic', 'Класика'], ['roleplay', 'Рольовий']].map(([x, l]) => `<button role="tab" class="${x === 'roleplay' ? 'on' : ''}" ${ed && x !== 'roleplay' ? `data-mode="${x}"` : ''} ${ed ? '' : 'disabled'}>${l}</button>`).join('')}</div>`;
+    const cols = n > 8 ? 4 : n > 4 ? 4 : Math.max(n, 2);
+    return `${tabs}
+      <div style="position:absolute;left:40px;top:112px;width:380px">
+        <div class="r-center">${dymo('код справи', 'blk', '--r:-1.5deg')}</div>
+        ${ransom(s.code, 76, 'margin-top:4px')}
+        ${paper('tack', `<div class="r-lqr" style="width:190px">${qr}</div><div class="r-typed r-center" style="font-size:19px">${esc(link)}</div>${extra}`, { r: 1.5, st: 'margin-top:18px' })}
+      </div>
+      <div style="position:absolute;left:480px;right:40px;top:40px">
+        ${ransom('Збір підозрюваних', 46, 'justify-content:flex-start')}
+        <div class="r-lhead" style="font-size:16px;margin:16px 0 22px"><span>Підозрювані · ${n} / ${s.maxPlayers}</span><span style="font-size:22px">${need} Скануйте код і заходьте.</span></div>
+        ${n ? `<div class="r-wall" style="--c:${cols};gap:26px 22px">${ps.map((p, i) => `<div class="r-pw ${p.online ? '' : 'r-offl'}">${pola(s, p.id, { w: 0, h: n > 8 ? 86 : 110, r: tilt(i) })}</div>`).join('')}</div>` : '<div class="r-hint">Поки нікого… Чекаємо перших.</div>'}
+      </div>
+      ${ed ? `<div class="r-actions">${btn(`Відкрити справу · ${n}`, `data-host="start" ${ok ? '' : 'disabled'}`)}</div>` : ''}`;
+  }
   // перемикач режимів на стартовому екрані (і в газеті, і в справі)
   function homeTabs(mode) {
     return `<div class="home-tabs" role="tablist">${[['classic', 'Класика'], ['roleplay', 'Рольовий']].map(([k, l]) => `<button role="tab" data-home="${k}" class="${mode === k ? 'on' : ''}" aria-selected="${mode === k}">${l}</button>`).join('')}</div>`;
@@ -439,6 +479,6 @@ const RP = (() => {
       ${rp ? `<p class="fine">Рольовий: серед вас убивця (з 7 гравців двоє, з 9 — троє) — він знає тему, але не пам'ятає місця. Кожен отримує роль і досьє, ведучий читає сцени. Сценарій під вашу кількість гравців: від ${a} до ${b}${n && (n < a || n > b) ? ` — <b class="acc">зараз ${n}</b>` : ''}.</p>` : ''}`;
   }
 
-  return { phone, tv, mount, note, showDossier, lobbyTabs, home, homeTabs,
-    stepOf: s => step.game === s.game && step.dossier, nextStep: s => { step = { game: s.game, dossier: true }; }, startOk: s => s.settings.mode !== 'roleplay' || (s.players.filter(p => p.online).length >= (s.rpRange || [4])[0] && s.players.length <= (s.rpRange || [0, 12])[1]) };
+  return { phone, tv, mount, note, showDossier, lobbyTabs, home, homeTabs, lobby, tvLobby,
+    stepOf: s => step.game === s.game && step.dossier, nextStep: s => { step = { game: s.game, dossier: true }; }, startOk };
 })();
