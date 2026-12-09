@@ -216,7 +216,7 @@ const RP = (() => {
     const skip = (label = 'Далі без них →') => s.amHost ? `<div class="r-actions"><button class="r-link" data-host="next">${label}</button></div>` : '';
     const introSide = `<div style="position:absolute;right:20px;top:86px;width:330px">${paper('grid', `<div class="r-typed" style="font-size:15px">${dropcap(cut(rp.intro, 230))}</div>`, { r: 4 }).replace('<div class="r-typed"', `${dymo('зачин', 'blk', 'top:-10px;right:14px')}<div class="r-typed"`)}</div>`;
     const ids = s.players.filter(p => !p.left).map(p => p.id), done = new Set(s.done || []);
-    const tvWall = (opt = {}) => `<div class="r-wall" style="--c:${Math.min(6, Math.max(4, Math.ceil(ids.length / 2)))};${opt.st || ''}">${ids.map((id, i) => `<div class="r-pw ${opt.mark ? (done.has(id) ? 'r-done' : 'r-wait') : ''}">${pola(s, id, { w: 0, r: tilt(i), off: !Pl(s, id).alive })}${opt.roles ? `<span class="r-dymo blk r-role">${esc(roleOf(s, id))}</span>` : ''}${opt.mark && done.has(id) ? `<img class="r-ok" src="${A}stamp.webp" alt="готово">` : ''}${opt.cross && opt.cross.includes(id) ? `<img class="r-cross" src="${A}crosshair.webp" alt="">` : ''}</div>`).join('')}</div>`;
+    const tvWall = (opt = {}) => { const list = opt.only || ids; return `<div class="r-wall" style="--c:${Math.min(6, Math.max(4, Math.ceil(list.length / 2)))};${opt.st || ''}">${list.map((id, i) => `<div class="r-pw ${opt.mark ? (done.has(id) ? 'r-done' : 'r-wait') : ''}">${pola(s, id, { w: 0, h: ids.length > 8 ? 110 : 140, r: tilt(i), off: !Pl(s, id).alive })}${opt.roles ? `<span class="r-dymo blk r-role">${esc(roleOf(s, id))}</span>` : ''}${opt.mark && done.has(id) ? `<img class="r-ok" src="${A}stamp.webp" alt="готово">` : ''}${opt.cross && opt.cross.includes(id) ? `<img class="r-cross" src="${A}crosshair.webp" alt="">` : ''}</div>`).join('')}</div>`; };
     switch (s.phase) {
       case 'rpIntro':
         return `${H('Зачин')}${ransom('Зачин', 64, 'position:absolute;left:0;right:0;top:70px')}
@@ -254,12 +254,12 @@ const RP = (() => {
           <img class="r-abs" src="${A}magnifier-hand.webp" alt="" style="right:60px;top:200px;width:220px;transform:rotate(-14deg)">${act('До голосування')}`;
       case 'vote':
         return `${H('Арешт', `голосів: ${doneOf(s, s.players.filter(p => p.alive).map(p => p.id))}`)}${s.notice ? `<div class="r-abs" style="left:0;right:0;top:140px;text-align:center">${dymo(s.notice, 'blk')}</div>` : ''}
-          ${ransom('Кого арештувати?', 56, 'position:absolute;left:0;right:0;top:62px')}${tvWall({ mark: true, roles: true, st: 'top:200px' })}
-          <div class="r-abs r-hint" style="left:60px;bottom:40px">${TXT.vote} Голосуйте на телефонах.</div>${skip()}`;
+          ${ransom('Кого арештувати?', 56, 'position:absolute;left:0;right:0;top:62px')}${tvWall({ mark: true, roles: true, st: 'top:200px', only: s.players.filter(p => p.alive && (!s.cands || s.cands.includes(p.id))).map(p => p.id) })}
+          <div class="r-abs r-hint" style="left:60px;bottom:14px;font-size:20px">${TXT.vote} Голосуйте на телефонах.</div>${skip()}`;
       case 'voteResult': {
         const outs = (s.res && s.res.outs) || [];
         return `${H('Арешт')}${ransom(outs.length ? 'Арештовано' : 'Нікого не арештували', 56, 'position:absolute;left:0;right:0;top:66px')}${tvWall({ roles: true, cross: outs, st: 'top:200px' })}
-          <div class="r-abs r-hint" style="left:60px;bottom:40px">Хто це насправді — стане відомо далі.</div>${act('Далі')}`;
+          <div class="r-abs r-hint" style="left:60px;bottom:14px;font-size:20px">Хто це насправді — стане відомо далі.</div>${act('Далі')}`;
       }
       case 'guess':
         return `${H('Шанс убивці')}${ransom('Тиша в залі', 70, 'position:absolute;left:0;right:0;top:220px')}<div class="r-abs r-hint" style="left:0;right:0;top:340px;text-align:center">Убивця може назвати місце. Вгадає — перемога. Помилиться — програш.</div>${skip()}`;
