@@ -1,0 +1,185 @@
+/* ===== Рольовий режим: зім'ятий червоний папір, справи, поляроїди (макет mockups/roleplay.html) =====
+   Усе під body.rp / .rpv і з префіксом r-, щоб не зачепити класичну газету. */
+body.rp{background:#0b0908;color:#ddd}
+body.rp::before,body.rp::after,body.rp .scraps{display:none!important}
+body.rp #top,body.rp #hostbar,body.rp #foot{display:none!important}
+body.rp #main{max-width:none;padding:0;margin:0}
+.rpv{--ink:#2a2018;position:relative;min-height:100vh;min-height:100dvh;max-width:480px;margin:0 auto;display:flex;flex-direction:column;gap:14px;
+  padding:52px 16px 0;overflow:hidden;isolation:isolate;font-family:'Lora',Georgia,serif;-webkit-user-select:none;user-select:none}
+body.rp{background:
+    radial-gradient(ellipse 80% 50% at 50% 22%,#ffb07a22 0%,transparent 70%),
+    radial-gradient(ellipse 110% 85% at 50% 45%,transparent 35%,#000d 100%),
+    linear-gradient(#0006,#0006),url(/rp/red-paper.webp) center/cover fixed,#3a0d0b}
+.rpv input,.rpv textarea{-webkit-user-select:text;user-select:text}
+.r-abs{position:absolute;pointer-events:none}
+.r-hud{position:absolute;top:16px;left:18px;right:18px;z-index:30;display:flex;justify-content:space-between;align-items:center;gap:10px;font:11px 'PT Mono',monospace;letter-spacing:.14em;text-transform:uppercase;color:#e6c9a6}
+.r-hud>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.r-hud b{color:#fff3dc;font-weight:400}
+.r-hud .r-tools{display:flex;gap:10px;align-items:center;flex:none}
+.r-hud button{all:unset;cursor:pointer;font:700 10.5px 'PT Mono';letter-spacing:.16em;color:#fff2e6;background:#141110;padding:5px 8px 4px;border-radius:2px;box-shadow:0 2px 3px #0008}
+.r-clock{font:700 13px 'PT Mono';color:#fff3dc;letter-spacing:.06em}
+.r-clock.low{color:#ff8a7a}
+.r-rec{display:inline-block;width:8px;height:8px;border-radius:50%;background:#ff3b30;box-shadow:0 0 10px #f33;margin-right:6px;vertical-align:1px;animation:rblink 1.6s infinite}
+@keyframes rblink{50%{opacity:.35}}
+.r-grow{flex:1;min-height:40px;position:relative}
+.r-foot{position:relative;z-index:20;padding:0 0 110px;margin-top:auto}
+.r-foot.nonote{padding-bottom:28px}
+.r-hint{font:italic 600 16px/1.3 'Lora';color:#f1cfa8;text-shadow:0 1px 2px #000}
+.r-mono{font:700 13px/1.4 'PT Mono';color:#f3dcbd;text-shadow:0 1px 2px #000;margin-bottom:18px}
+.r-center{text-align:center}
+.r-link{all:unset;cursor:pointer;display:block;margin:16px auto 0;text-align:center;font:700 12px 'PT Mono';letter-spacing:.14em;text-transform:uppercase;color:#f3dcbd;text-decoration:underline;text-underline-offset:4px;text-shadow:0 1px 2px #000}
+
+/* Папірці: 9-slice на canvas (rp.js → drawPaper) */
+.r-paper{position:relative;color:var(--ink);filter:drop-shadow(0 10px 12px #000b) drop-shadow(0 1px 1px #0007);transform:rotate(var(--r,0deg));visibility:hidden}
+.r-paper.ready{visibility:visible}
+.r-paper>canvas{position:absolute;left:0;top:0;z-index:0;pointer-events:none}
+.r-paper>*:not(canvas){position:relative;z-index:1}
+.r-paper>.r-dymo{position:absolute;z-index:2}
+.r-paper.tack{--img:url(/rp/paper-tack.webp)}
+.r-paper.tall{--img:url(/rp/paper-tall.webp)}
+.r-paper.kraft{--img:url(/rp/note-kraft.webp)}
+.r-paper.grid{--img:url(/rp/note-grid.webp)}
+.r-paper.crumple{--img:url(/rp/note-crumple.webp)}
+.r-narr{font:500 18px/1.4 'Lora',serif;color:#1d130b}
+.r-typed{font:500 16px/1.45 'Lora',serif;color:#1d130b}
+.r-ini{float:left;height:2.55em;margin:.12em .38em 0 -.1em;transform:rotate(-5deg);filter:drop-shadow(2px 3px 2px #0007)}
+.r-ini img{height:100%;display:block}
+.r-ini.t{display:flex;align-items:center;justify-content:center;font:700 2em/1 'PT Serif';height:1.27em;min-width:1em;background:url(/rp/red-paper.webp) center/300%;color:#fff1dc;padding:0 .16em;clip-path:polygon(2% 4%,97% 0,100% 95%,5% 100%)}
+.r-remind{margin-top:10px;font:italic 600 15.5px/1.35 'Lora';color:#7a1712;padding-left:10px;border-left:3px solid #8e1b17}
+
+/* Картки справ (посвідчення, досьє) */
+.r-card{position:relative;--s:.58;border-style:solid;border-color:transparent;
+  border-width:calc(95px*var(--s)) calc(230px*var(--s)) calc(200px*var(--s)) calc(40px*var(--s));
+  filter:drop-shadow(0 10px 14px #000b) drop-shadow(0 2px 2px #0008);color:var(--ink);visibility:hidden}
+.r-card.ready{visibility:visible}
+.r-card>canvas{position:absolute;pointer-events:none}
+.r-card .r-lbl{position:absolute;z-index:2;top:calc(-82px*var(--s));left:calc(70px*var(--s));right:calc(-150px*var(--s));height:calc(60px*var(--s));
+  display:flex;align-items:center;justify-content:center;font:700 15px 'PT Mono',monospace;letter-spacing:.2em;text-transform:uppercase;color:#1d1610}
+.r-card .r-in{margin:calc(62px*var(--s)) calc(-150px*var(--s)) calc(-40px*var(--s)) calc(34px*var(--s));position:relative;z-index:2}
+.r-card.notes{--img:url(/rp/card-notes.webp)}
+.r-card.evidence{--img:url(/rp/card-evidence.webp)}
+.r-card.evidence .r-prose{font:12px/1.42 'Cousine',monospace;color:#1d1713;filter:url(#r-ink);text-shadow:0 0 .5px #1d1713}
+.r-card.evidence .r-remind{font:italic 700 16px/1.25 'Cormorant Garamond';filter:none;text-shadow:none}
+.r-dl dt{font:10.5px 'PT Mono';letter-spacing:.12em;text-transform:uppercase;color:#7a6345}
+.r-dl dd{margin:0 0 6px;font:600 17px 'Lora'}
+
+/* Dymo-стрічка */
+.r-dymo{display:inline-block;padding:5px 10px 4px;background:linear-gradient(180deg,#c3241d,#8f150f);color:#fff2e6;
+  font:700 12px 'PT Mono';letter-spacing:.22em;text-transform:uppercase;border-radius:2px;white-space:nowrap;
+  text-shadow:0 1px 0 #ffffff55,0 -1px 0 #0006;box-shadow:0 2px 3px #0008,inset 0 1px 0 #ff8b8155;transform:rotate(var(--r,-2deg))}
+.r-dymo.blk{background:linear-gradient(180deg,#2b2623,#141110);box-shadow:0 2px 3px #0008,inset 0 1px 0 #ffffff22}
+
+/* Літери-вирізки */
+.r-ransom{display:flex;flex-wrap:wrap;justify-content:center;gap:2px 1px;line-height:1}
+.r-ransom img,.r-ransom span.t{height:var(--h,52px);filter:drop-shadow(2px 3px 3px #000b)}
+.r-ransom span.t{display:inline-flex;align-items:center;justify-content:center;padding:0 .14em;font:700 calc(var(--h,52px)*.78)/1 'PT Serif',serif;clip-path:polygon(2% 4%,97% 0,100% 95%,5% 100%)}
+.r-ransom .w{display:inline-flex;gap:1px;white-space:nowrap}
+.r-ransom .sp{width:calc(var(--h,52px)*.35)}
+
+/* Кнопка: смуга крафт-паперу на скотчі, напис — червоний штамп */
+.r-btnw{position:relative;margin:0 4px;filter:drop-shadow(0 7px 8px #000d) drop-shadow(0 1px 1px #0008)}
+.r-btnw+.r-btnw{margin-top:22px}
+.r-btnw::before,.r-btnw::after{content:"";position:absolute;top:-11px;width:66px;height:20px;z-index:3;background:url(/rp/tape-grid.webp) center/100% 100%;pointer-events:none}
+.r-btnw::before{left:-8px;transform:rotate(-24deg)} .r-btnw::after{right:-8px;transform:rotate(20deg)}
+.r-btn{position:relative;display:block;width:100%;padding:10px 10px 8px;border:0;cursor:pointer;background:
+    radial-gradient(ellipse 80% 120% at 50% 50%,transparent 55%,#5a3a1c55 100%),url(/rp/btn-kraft.webp) center/cover;
+  clip-path:polygon(0 8%,3% 2%,9% 6%,16% 0,24% 5%,33% 1%,41% 6%,50% 2%,58% 6%,67% 0,75% 5%,83% 1%,91% 6%,97% 0,100% 7%,99% 30%,100% 55%,99% 80%,100% 96%,95% 100%,88% 95%,80% 100%,71% 96%,62% 100%,53% 95%,44% 100%,35% 96%,26% 100%,17% 95%,9% 100%,3% 96%,0 100%,1% 75%,0 50%,1% 25%);transform:rotate(-1.2deg)}
+.r-btn span{display:inline-block;font:700 19px/1 'Oswald';letter-spacing:.14em;text-transform:uppercase;color:#9c140e;white-space:nowrap;
+  border:2.5px solid #9c140e;padding:6px 14px 5px;transform:rotate(-1.5deg);filter:url(#r-stamp)}
+.r-btn:disabled{cursor:default;filter:grayscale(.7) brightness(.8)}
+.r-btn:disabled span{color:#6d5a48;border-color:#6d5a48}
+.r-btn:active:not(:disabled){transform:rotate(-1.2deg) translateY(2px)}
+.r-btns2{display:flex;gap:10px}.r-btns2 .r-btnw{flex:1;margin-top:0!important}
+
+/* Плями крові */
+.r-blot{position:relative;display:inline-block;width:76px;height:1.1em;vertical-align:-3px;margin:0 2px}
+.r-blot::before{content:"";position:absolute;inset:-5px -6px -4px -4px;border-radius:46% 58% 40% 62%/62% 44% 58% 40%;
+  background:radial-gradient(ellipse at 40% 45%,#7a0f0c 0,#5b0907 55%,#3a0504 100%);filter:url(#r-blood);opacity:.95}
+.r-blot::after{content:"";position:absolute;width:6px;height:6px;border-radius:50%;background:#5b0907;right:-10px;top:-6px;
+  box-shadow:-70px 18px 0 -1px #5b0907,-30px 20px 0 -2px #6a0b08,8px 14px 0 -2px #5b0907}
+
+/* Поляроїд із силуетом */
+.r-pw{position:relative;flex:none}
+.r-pola{position:relative;background:#f3ebd8;padding:7px 7px 28px;box-shadow:0 8px 16px #000b;transform:rotate(var(--r,0deg))}
+.r-pola .ph{position:relative;height:var(--h,100px);overflow:hidden;
+  background:var(--sil,url(/rp/sil-1.webp)) 55% 6px/auto 125% no-repeat,
+    repeating-linear-gradient(180deg,transparent 0 14px,#ffffff30 14px 15px),linear-gradient(180deg,#6d655c,#4e4741)}
+.ph.s1{--sil:url(/rp/sil-1.webp)}.ph.s2{--sil:url(/rp/sil-2.webp)}.ph.s3{--sil:url(/rp/sil-3.webp)}.ph.s4{--sil:url(/rp/sil-4.webp)}.ph.s5{--sil:url(/rp/sil-5.webp)}.ph.s6{--sil:url(/rp/sil-6.webp)}
+.r-pola .ph::after{content:attr(data-n);position:absolute;left:5px;bottom:5px;max-width:calc(100% - 10px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:10px 'PT Mono';background:#111;color:#eee;padding:2px 5px}
+.r-pola .ph.blank{background:#efe6d2}
+.r-pola .ph.blank::after{display:none}
+.r-pola .nm{position:absolute;left:2px;right:2px;bottom:3px;text-align:center;font:700 20px 'Caveat';color:#1f2a5e;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.r-pola.off{filter:grayscale(1) brightness(.75)}
+.r-pin{position:absolute;width:30px;z-index:5;filter:drop-shadow(2px 4px 3px #0009);pointer-events:none}
+.r-sticker{filter:drop-shadow(4px 8px 8px #000a)}
+.r-who{font:700 27px/1.05 'Oswald';color:#fff1dc;text-transform:uppercase;margin-top:8px;text-shadow:0 2px 4px #000}
+.r-next{margin-top:6px;font:700 11px/1.4 'PT Mono';letter-spacing:.08em;color:#f3dcbd;text-shadow:0 1px 2px #000}
+.r-sp{display:flex;gap:14px;align-items:center;margin-top:8px}
+
+/* Стіна поляроїдів (імена, голосування) */
+.r-wall{display:grid;grid-template-columns:repeat(var(--c,2),minmax(0,1fr));gap:22px 14px;padding:8px 4px 0}
+.r-wall .r-pw{display:block}
+.r-wall button.r-pw{all:unset;position:relative;display:block;cursor:pointer}
+.r-wall .r-pola{--h:84px}
+.r-wall .r-role{display:block;margin:8px auto 0;width:max-content;max-width:100%;white-space:normal;text-align:center;line-height:1.25;font-size:10.5px;letter-spacing:.14em;--r:-1deg}
+.r-wall .r-cross{position:absolute;left:-12px;top:-12px;width:calc(100% + 24px);z-index:6;pointer-events:none}
+.r-wall .r-ok{position:absolute;right:-6px;top:-8px;z-index:6;width:56px;transform:rotate(14deg);pointer-events:none}
+
+/* Поле вводу на папері */
+.r-input{width:100%;font:600 22px 'Caveat';color:#1f2a5e;background:#f7f1e2;border:0;border-bottom:2px solid #8e1b17;padding:10px 12px 6px;outline:none;box-shadow:0 6px 14px #0009;transform:rotate(-.6deg);margin:6px 0 26px}
+
+/* Годинник на обговоренні */
+.r-clockbig{display:inline-block;position:relative;width:150px;height:150px;border-radius:50%;background:radial-gradient(circle,#f1e6cc 0 58%,#d7c39a 59% 62%,#3a2a1c 63% 66%,#b89a64 67% 71%,#2a1d14 72%);box-shadow:0 12px 24px #000b}
+.r-clockbig span{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font:700 34px 'PT Serif';color:#8e1b17}
+.r-clockbig::before{content:"";position:absolute;left:50%;top:-14px;width:30px;height:18px;margin-left:-15px;background:#3a2a1c;border-radius:4px 4px 0 0}
+
+/* Записничок у правому нижньому куті (fixed поверх екрана, щоб не губив текст при оновленні) */
+#rpNote .nt,#rpNote .nb{--page:repeating-linear-gradient(180deg,transparent 0 var(--lh),#6f7f9466 var(--lh) calc(var(--lh) + 1px)),
+    linear-gradient(90deg,transparent var(--mg),#a3403a99 var(--mg) calc(var(--mg) + 1px),transparent calc(var(--mg) + 1px)),
+    radial-gradient(circle at 78% 78%,transparent 0 21px,#6b3d1626 22px,#6b3d1640 24px,transparent 26px),
+    radial-gradient(ellipse at 20% 90%,#8a5a2a30,transparent 45%),url(/rp/paper-tex.webp) center/180% auto,#ecdcb8;
+  --leather:repeating-linear-gradient(90deg,#d9b98299 0 6px,transparent 6px 10px) 0 7px/100% 1.2px no-repeat,url(/rp/leather.webp) center/400px auto,#3a2219;}
+#rpNote{position:fixed;z-index:60;bottom:0;left:50%;width:min(100vw,480px);transform:translateX(-50%);height:0;pointer-events:none}
+#rpNote[hidden]{display:none}
+#rpNote .nt{position:absolute;right:16px;bottom:-96px;width:152px;height:168px;transform:rotate(-6deg);cursor:pointer;pointer-events:auto;
+  background:var(--leather);border-radius:5px 5px 0 0;box-shadow:-8px -4px 18px #000c,inset 0 1px 0 #ffffff1a;--lh:19px;--mg:18px;transition:transform .25s}
+#rpNote .nt:active{transform:rotate(-6deg) translateY(-6px)}
+#rpNote .nt::before{content:"";position:absolute;left:6px;right:6px;top:18px;bottom:0;background:var(--page);background-position:0 6px,0 0,0 0,0 0,center,0 0;box-shadow:inset 0 0 14px #7a4a1a55,0 -2px 3px #0006;border-radius:1px}
+#rpNote .nt::after{content:"";position:absolute;right:14px;top:-2px;bottom:0;width:7px;background:linear-gradient(90deg,#3a0d0b,#7a1d17 45%,#4a110e);box-shadow:1px 0 2px #0008;z-index:2}
+#rpNote .nt span{position:absolute;z-index:1;left:26px;top:22px;right:26px;font:600 19px/20px 'Caveat';color:#38332f;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;opacity:.9}
+.r-pencil{position:absolute;right:-8px;bottom:36px;z-index:2;width:96px;height:10px;transform:rotate(-74deg);pointer-events:none;background:linear-gradient(90deg,transparent 0 70%,#c9a24a 70% 72%,transparent 72%),linear-gradient(180deg,#3d3d3d,#151515 55%,#000);border-radius:2px;box-shadow:2px 3px 5px #0009}
+.r-pencil::before{content:"";position:absolute;left:-18px;top:0;border-right:18px solid #d8b78a;border-top:5px solid transparent;border-bottom:5px solid transparent}
+.r-pencil::after{content:"";position:absolute;right:-14px;top:0;width:14px;height:10px;background:linear-gradient(90deg,#b8964a 0 40%,#8d4a40 40%);border-radius:0 3px 3px 0}
+#rpNote .nb{position:absolute;left:12px;right:12px;bottom:-6px;height:56vh;transform:rotate(-1.5deg);background:var(--leather);border-radius:6px 6px 0 0;pointer-events:auto;
+  box-shadow:0 -10px 30px #000d,inset 0 1px 0 #ffffff1a;padding:44px 34px 0 46px;--lh:27px;--mg:34px}
+#rpNote .nb::before{content:"";position:absolute;left:8px;right:8px;top:30px;bottom:0;background:var(--page);background-position:0 13px,0 0,0 0,0 0,center,0 0;box-shadow:inset 0 0 22px #7a4a1a66,0 -2px 4px #0007}
+#rpNote .nb::after{content:"";position:absolute;right:16px;top:-3px;bottom:0;width:9px;background:linear-gradient(90deg,#3a0d0b,#7a1d17 45%,#4a110e);box-shadow:1px 0 3px #0009;z-index:2}
+#rpNote .ttl{position:absolute;top:8px;left:18px;right:44px;display:flex;justify-content:space-between;align-items:center;font:700 10.5px 'PT Mono';letter-spacing:.2em;text-transform:uppercase;color:#d6b57a;text-shadow:0 -1px 0 #0009,0 1px 0 #ffffff22}
+#rpNote .ttl button{all:unset;cursor:pointer;padding:4px 0 4px 10px}
+#rpNote textarea{position:relative;z-index:1;width:100%;height:100%;border:0;background:transparent;resize:none;outline:none;font:600 22px/27px 'Caveat';color:#38332f;opacity:.92}
+#rpNote:not(.open) .nb,#rpNote.open .nt,#rpNote.open .r-pencil{display:none}
+
+/* Оверлей «моє досьє» */
+.r-ov{position:fixed;inset:0;z-index:80;background:#0b0908e6;overflow:auto;padding:30px 10px 30px}
+.r-ov .rpv{min-height:0;padding-top:10px;overflow:visible}
+
+/* ===== Великий екран: сцена 1280×720, масштабується під вікно ===== */
+body.rp.tv{overflow:hidden}
+.rpv.tv{position:fixed;left:50%;top:50%;width:1280px;height:720px;max-width:none;min-height:0;margin:0;padding:0;display:block;transform:translate(-50%,-50%) scale(var(--k,1))}
+.rpv.tv .r-hud{top:22px;left:34px;right:34px;font-size:15px}
+.rpv.tv .r-clock{font-size:18px}
+.rpv.tv .r-who{font-size:52px}
+.rpv.tv .r-narr{font-size:27px}
+.rpv.tv .r-typed{font-size:22px}
+.rpv.tv .r-hint{font-size:24px}
+.rpv.tv .r-pola .nm{font-size:26px}
+.rpv.tv .r-pola .ph::after{font-size:13px}
+.rpv.tv .r-dymo{font-size:15px}
+.rpv.tv .r-wall .r-role{font-size:13px}
+.rpv.tv .r-wall{position:absolute;left:60px;right:60px;top:180px;grid-template-columns:repeat(var(--c,6),minmax(0,1fr));gap:34px 26px}
+.rpv.tv .r-wall .r-pola{--h:120px}
+.rpv.tv .r-actions{position:absolute;right:40px;bottom:30px;width:360px;z-index:40}
+.rpv.tv .r-done .r-pola{opacity:1}
+.rpv.tv .r-wait .r-pola{opacity:.55}
+.mode-tabs{display:flex;gap:8px}.mode-tabs .opt-chip{flex:1;font-size:14px}
+.r-dl .r-blot{margin-top:7px}

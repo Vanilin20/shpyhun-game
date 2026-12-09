@@ -18,6 +18,8 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Ruslan+Display&family=Oswald:wght@500;700&family=Playfair+Display:ital,wght@0,900;1,700&family=PT+Serif:ital,wght@0,400;0,700;1,400&family=PT+Mono&display=swap">
 <link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lora:ital,wght@0,500;0,600;1,500;1,600&family=Cousine:wght@400;700&family=Cormorant+Garamond:ital,wght@1,600;1,700&family=Caveat:wght@500;700&display=swap">
+<link rel="stylesheet" href="/rp.css">
 </head>
 <body>
 <header class="top" id="top" hidden>
@@ -40,6 +42,7 @@
 </div>
 <script src="/qrcode.js"></script>
 <script src="/common.js"></script>
+<script src="/rp.js"></script>
 <script>
 // ===== Шпигун — телефон гравця =====
 $('#ringSlot').innerHTML = Timer.html();
@@ -438,11 +441,12 @@ function screenHtml() {
               ${p.id === s.hostId ? '<span class="tag">♛ редактор</span>' : p.online ? '' : '<span class="tag">поза мережею</span>'}
               ${s.amHost && p.id !== m.id ? `<button class="x" data-kick="${p.id}" aria-label="Прибрати ${esc(p.name)}">${ICON.close}</button>` : ''}</div>`).join('')}</div>
         </section>
-        ${R.settings(s)}
+        ${RP.lobbyTabs(s)}
+        ${s.settings.mode === 'roleplay' ? '' : R.settings(s)}
         ${R.scores(s)}
         ${R.history(s)}
         ${notice()}
-        ${s.amHost ? (n < 3 ? `<p class="muted center">Потрібно ще ${3 - n} ${3 - n === 1 ? 'гравець' : 'гравці'}, щоб почати.</p>` : '')
+        ${s.amHost ? (s.settings.mode !== 'roleplay' && n < 3 ? `<p class="muted center">Потрібно ще ${3 - n} ${3 - n === 1 ? 'гравець' : 'гравці'}, щоб почати.</p>` : '')
                    : `<div class="waiting">Чекаємо, поки <b>${esc(host.name)}</b> відкриє засідання</div>`}
         ${RULES}
         <p class="fine center">Є ноутбук чи ТВ? Відкрий на ньому <b>${esc(location.host)}/screen</b> і введи код <b>${esc(s.code)}</b> — там буде видно все разом.</p>
@@ -603,7 +607,7 @@ function hostbarHtml() {
   const tag = '<span class="tag">♛ Ти —<br>редактор</span>';
   if (s.phase === 'lobby') {
     const n = s.players.filter(p => p.online).length;
-    return `${tag}<button class="btn primary" data-host="start" ${n < 3 ? 'disabled' : ''}><span class="star">☞</span>Відкрити засідання · ${n}</button>`;
+    return `${tag}<button class="btn primary" data-host="start" ${n < 3 || !RP.startOk(s) ? 'disabled' : ''}><span class="star">☞</span>Відкрити засідання · ${n}</button>`;
   }
   if (s.phase === 'end') return `${tag}<button class="btn" data-host="lobby">У лобі</button><button class="btn primary" data-host="start"><span class="star">★</span>Новий номер</button>`;
   if (REVEAL.includes(s.phase)) return `${tag}<button class="btn primary" data-host="next">Далі →</button>`;
@@ -617,6 +621,10 @@ function hostbarHtml() {
 function render() {
   const s = st, m = me();
   chrome(true);
+  const rpOn = !!(s.rp && s.phase !== 'lobby');
+  document.body.classList.toggle('rp', rpOn);
+  if (rpOn) return renderRp();
+  RP.note(s, m, false);
   $('#codeChip').textContent = s.code;
   $('#top').classList.toggle('ingame', s.phase !== 'lobby');
   $('#themeChip').textContent = s.theme ? `❧ Рубрика: ${s.theme} ❧` : '❧ Збір товариства ❧';
@@ -664,6 +672,54 @@ function render() {
   if (tk && tk !== buzzed) { buzzed = tk; buzz([80, 60, 80]); Sound.turn(); }
   Timer.tick();
   renderChat();
+}
+
+// ---------- рольовий режим (екрани — public/rp.js) ----------
+function renderRp() {
+  const s = st, m = me(), cur = s.order ? s.order[s.idx] : null;
+  $('#overlay').hidden = true;
+  const key = JSON.stringify(['rp', s.game, s.phase, s.stage, s.idx, s.rp.scene && s.rp.scene.i, s.notice, s.guess, s.amHost, s.hostId, m.alive, m.vote, m.verdict, !!m.mine, m.canGuess, m.guessed, RP.stepOf(s),
+    s.players.map(p => [p.id, p.char, p.alive, p.left]), s.named, s.done, s.res, s.end && s.end.reason]);
+  if (key !== lastKey) {
+    const keepFocus = document.activeElement && document.activeElement.id === 'txt';
+    const typed = keepFocus ? $('#txt').value : null;
+    lastKey = key;
+    const phaseKey = s.game + s.phase + (s.stage || '') + (s.rp.scene ? s.rp.scene.i : '');
+    if (phaseKey !== lastPhase) { if (lastPhase) s.phase === 'end' ? Sound.press() : s.phase === 'voteResult' ? Sound.reveal() : Sound.paper(); lastPhase = phaseKey; window.scrollTo(0, 0); }
+    $('#main').innerHTML = `<div class="rpv">${RP.phone(s, m)}</div>`;
+    bindRp();
+    RP.mount($('#main'));
+    if (typed != null && $('#txt')) { $('#txt').value = typed; $('#txt').focus(); }
+    if (s.phase === 'end' && confettiFor !== s.game) { confettiFor = s.game; const spyWon = s.end.winner === 'spy'; if (m.isSpy ? spyWon : !spyWon) confetti(); }
+  }
+  RP.note(s, m, !['rpIntro', 'roles'].includes(s.phase) || !!m.mine);
+  const after = s.phase === 'rpScene' && s.stage === 'after' && s.rp.scene.after;
+  const turn = (['rpScene', 'rpExtra', 'names'].includes(s.phase) && !after && cur === m.id) || (after && after.by === m.id) || (s.phase === 'guess' && m.canGuess);
+  const tk = turn ? [s.game, s.phase, s.stage, s.idx, s.rp.scene && s.rp.scene.i].join() : '';
+  if (tk && tk !== buzzed) { buzzed = tk; buzz([80, 60, 80]); Sound.turn(); }
+  Timer.tick();
+}
+function bindRp() {
+  const main = $('#main'), s = st;
+  main.querySelectorAll('[data-rp]').forEach(b => b.onclick = () => {
+    const a = b.dataset.rp;
+    if (a === 'dossier') return RP.showDossier(st, me(), leave);
+    if (a === 'dossier-step') { RP.nextStep(st); lastKey = ''; Sound.paper(); return render(); }
+    b.disabled = true;
+    if (a === 'next') return api('next', { ph: s.phase, stg: s.stage || '' });
+    if (a === 'done') return api('rpDone', { idx: s.idx });
+    if (a === 'asked') return api('rpAsked', { scene: s.rp.scene.i });
+    api(a);   // ready, skip, start, lobby
+  });
+  main.querySelectorAll('[data-vote]').forEach(b => b.onclick = () => { Sound.stamp(); buzz(25); api('vote', { target: b.dataset.vote }); });
+  main.querySelectorAll('[data-verdict]').forEach(b => b.onclick = () => { Sound.stamp(); b.disabled = true; api('verdict', { yes: b.dataset.verdict === '1' }); });
+  if ($('#leaveBtn')) $('#leaveBtn').onclick = leave;
+  const btn = $('#send'), txt = $('#txt');
+  if (btn && txt) {
+    const action = { names: 'name', guess: 'guess' }[s.phase];
+    const go = () => { const t = txt.value.trim(); if (t) { btn.disabled = true; api(action, { text: t }); } else txt.focus(); };
+    btn.onclick = go; txt.onkeydown = e => { if (e.key === 'Enter') go(); };
+  }
 }
 
 function bind() {

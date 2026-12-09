@@ -181,6 +181,7 @@ const PHASE_NAME = {
   items: 'Предмети', itemsDone: 'Предмети', emoji: 'Емодзі', emojiReveal: 'Емодзі', review: 'Газета · Відгук', reviewReveal: 'Газета · Відгуки', horoscope: 'Газета · Гороскоп', horoscopeReveal: 'Газета · Гороскоп', ads: 'Газета · Оголошення', adsReveal: 'Газета · Оголошення', headline: 'Газета · Заголовок', headlineReveal: 'Газета · Заголовок', vote: 'Голосування', voteResult: 'Вирок', guess: 'Шанс шпигуна', verdict: 'Здогадка',
   words: 'Одне слово', wordsReveal: 'Слова', end: 'Справу закрито',
   scene: 'Сцена', sceneReveal: 'Сцени',
+  rpIntro: 'Зачин', rpScene: 'Сцена', rpExtra: 'Додатковий раунд', rpDiscuss: 'Обговорення',
 };
 // додаткові раунди (ключі налаштувань)
 const ROUND_NAME = { drawing: 'Малювання', items: 'Предмети', scene: 'Сцена', emoji: 'Емодзі', press: 'Газета' };
@@ -351,6 +352,7 @@ const R = {
     root.querySelectorAll('[data-remote]').forEach(b => b.onclick = () => send('settings', { settings: { remote: b.dataset.remote === '1' } }));
     root.querySelectorAll('[data-pace]').forEach(b => b.onclick = () => send('settings', { settings: { pace: +b.dataset.pace } }));
     root.querySelectorAll('[data-rounds]').forEach(b => b.onclick = () => send('settings', { settings: { rounds: +b.dataset.rounds } }));
+    root.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => send('settings', { settings: { mode: b.dataset.mode } }));
     root.querySelectorAll('[data-spies]').forEach(b => b.onclick = () => send('settings', { settings: { spies: +b.dataset.spies } }));
     root.querySelectorAll('[data-time]').forEach(b => b.onclick = () => {
       const k = b.dataset.time, cur = (st.times || {})[k] || 60, step = cur > 60 || (cur === 60 && +b.dataset.d > 0) ? 15 : 5;
@@ -469,7 +471,7 @@ const Sound = (() => {
       ctx = new (window.AudioContext || window.webkitAudioContext)();
       // компресор + загальна гучність: на телефоні тихі звуки інакше губляться
       const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -18; comp.knee.value = 12; comp.ratio.value = 4; comp.attack.value = .003; comp.release.value = .15;
-      master = ctx.createGain(); master.gain.value = 1.6; master.connect(comp); comp.connect(ctx.destination);
+      master = ctx.createGain(); master.gain.value = .35; master.connect(comp); comp.connect(ctx.destination);
     } catch (e) { ctx = null; }
   }
   // Android/iOS дозволяють звук лише після жесту — ловимо перший дотик і «відкриваємо» контекст у ньому
@@ -518,23 +520,23 @@ const Sound = (() => {
     toggle() { on = !on; store.set('spy_sound', on); unlock(); if (on) this.test(); return on; },
     test() { this.turn(); setTimeout(() => this.stamp(), 450); },
     // твоя черга: дзвіночок друкарської машинки
-    turn() { noise([[0, .08, .5, 2200, 'bandpass', 1]]); play([[2093, .04, .9, 'sine', .6], [4186, .04, .5, 'sine', .18], [2637, .3, .5, 'sine', .25]]); },
+    turn() { play([[880, 0, .5, 'sine', .32], [1318, .14, .6, 'sine', .22]]); },
     // час вийшов: дзвінок будильника
-    timeUp() { const n = []; for (let i = 0; i < 8; i++) n.push([i % 2 ? 1760 : 1480, i * .07, .06, 'square', .18]); n.push([1480, .6, .35, 'square', .18]); play(n); },
-    tick() { noise([[0, .025, .6, 3600, 'bandpass', 2]]); play([[1800, 0, .035, 'square', .14]]); },        // останні секунди
-    reveal() { this.paper(); play([[784, .12, .4, 'triangle', .35], [1175, .22, .6, 'triangle', .3], [1568, .34, .7, 'sine', .25]]); },      // розкриття
-    chat() { noise([[0, .04, .4, 2600, 'bandpass', 2]]); play([[1320, 0, .08, 'sine', .3], [1760, .08, .12, 'sine', .25]]); },
+    timeUp() { play([[659, 0, .35, 'triangle', .3], [523, .22, .55, 'triangle', .28]]); },
+    tick() {},   // тікання в останні секунди прибрано — дратувало        // останні секунди
+    reveal() { this.paper(); play([[587, .1, .45, 'sine', .22], [880, .22, .6, 'sine', .18]]); },      // розкриття
+    chat() { play([[988, 0, .12, 'sine', .18], [1175, .08, .16, 'sine', .14]]); },
     // шелест сторінки
-    paper() { noise([[0, .14, .55, 3800, 'bandpass', .5], [.06, .2, .45, 2400, 'bandpass', .4], [.18, .14, .35, 5000, 'bandpass', .6]]); },
+    paper() { noise([[0, .16, .22, 2600, 'bandpass', .5], [.08, .2, .16, 1700, 'bandpass', .4]]); },
     // удар печатки: глухий «бух» + клац
-    stamp() { noise([[0, .12, .9, 420, 'lowpass', .8], [0, .04, .6, 1800, 'bandpass', 1]]); play([[520, 0, .14, 'triangle', .7, 160]]); },
+    stamp() { noise([[0, .12, .55, 380, 'lowpass', .8]]); play([[300, 0, .14, 'sine', .4, 120]]); },
     // клавіша друкарської машинки
-    key() { const n = performance.now(); if (n - lastKey < 35) return; lastKey = n; noise([[0, .03, .55, 3000 + Math.random() * 900, 'bandpass', 1.4]]); play([[900, 0, .03, 'square', .12]]); },
+    key() { const n = performance.now(); if (n - lastKey < 35) return; lastKey = n; noise([[0, .025, .12, 2200 + Math.random() * 600, 'bandpass', 1.4]]); },
     // друкарський верстат: ритмічні удари + шелест, наприкінці печатка
-    press() { const p = []; for (let i = 0; i < 5; i++) p.push([i * .16, .09, .8, 480, 'lowpass', .8], [i * .16 + .05, .06, .4, 3200, 'bandpass', .8]); noise(p); this.paper(); setTimeout(() => this.stamp(), 900); },
+    press() { const p = []; for (let i = 0; i < 3; i++) p.push([i * .18, .09, .45, 420, 'lowpass', .8]); noise(p); this.paper(); setTimeout(() => this.stamp(), 900); },
   };
   // друк у полях — клацання машинки
-  addEventListener('input', e => { if (e.target.matches && e.target.matches('input[type=text], textarea') && e.inputType !== 'deleteContentBackward') Sound.key(); }, true);
+  // клацання на кожну літеру прибрано — дратувало
   return Sound;
 })();
 

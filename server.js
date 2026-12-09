@@ -11,6 +11,8 @@ const os = require('os');
 const crypto = require('crypto');
 const { exec } = require('child_process');
 const { THEMES, ITEMS } = require('./data');
+const ROLEPLAY = require('./roleplay-data');   // сценарії рольового режиму (docs/roleplay/build.js)
+const RP_MIN = Math.min(...ROLEPLAY.map(s => s.players)), RP_MAX = Math.max(...ROLEPLAY.map(s => s.players));
 
 const PORT = Number(process.env.PORT) || 3000;
 const PUB = path.join(__dirname, 'public');
@@ -52,6 +54,8 @@ const SEC = {
   vote: 45, guess: 30, verdict: 45, words: 40, emoji: 120,
   scene: 100, review: 60, horoscope: 60, ads: 60, headline: 60,
   // показ результатів (ведучий може натиснути «Далі» раніше)
+  // рольовий режим: зачин, посвідчення й досьє, розповідь одного / учасника групи, уточнення, обговорення, хід у додатковому раунді
+  rpIntro: 120, rpRoles: 150, rpTalk: 150, rpGroupTalk: 90, rpAfter: 120, rpDiscuss: 90, rpExtra: 75,
   namesReveal: 25, drawReveal: 45, itemsDone: 15, voteResult: 12, wordsReveal: 25, emojiReveal: 30, sceneReveal: 45, favVote: 45, favWon: 12,
 };
 
@@ -92,12 +96,13 @@ function createRoom(code) {
     code: code || newCode(), hostKey: rid(16), hostId: null,
     conns: new Set(), online: new Map(), polled: new Map(), lastActive: Date.now(), hostOffSince: 0,
     // налаштування ведучого в лобі: раунди, темп, режим, час на етапи, кількість раундів і шпигунів (0 — авто)
-    settings: { drawing: true, items: true, scene: true, emoji: true, press: true, pace: 1, remote: false, times: {}, rounds: 2, spies: 0 },
+    settings: { drawing: true, items: true, scene: true, emoji: true, press: true, pace: 1, remote: false, times: {}, rounds: 2, spies: 0, mode: 'classic' },
     chat: [], chatSeq: 0, chatAt: new Map(), lastRounds: [],   // чат кімнати (останні 80 повідомлень)
     history: [],                                                 // архів партій кімнати (останні 30)
+    rpPlayed: [],                                                // які рольові сценарії вже грали в цій кімнаті
   };
   // темп впливає на ігрові етапи, а не на показ результатів і не на 30 с шпигуна
-  const PACED = ['nameTurn', 'question', 'drawing', 'itemPick', 'explain', 'emoji', 'words', 'vote', 'scene', 'review', 'horoscope', 'ads', 'headline'];
+  const PACED = ['rpTalk', 'rpGroupTalk', 'rpExtra', 'rpDiscuss', 'nameTurn', 'question', 'drawing', 'itemPick', 'explain', 'emoji', 'words', 'vote', 'scene', 'review', 'horoscope', 'ads', 'headline'];
   // час, який ведучий задав вручну, важить більше за темп; рубрики газети мають один спільний час
   const T = k => { const own = (room.settings.times || {})[TIME_ALIAS[k] || k]; return own ? own : Math.round(SEC[k] * (PACED.includes(k) ? room.settings.pace : 1)); };
 
@@ -144,6 +149,7 @@ function createRoom(code) {
   function startGame() {
     players = players.filter(p => isOnline(p.id));
     if (room.hostId && !byId(room.hostId)) room.hostId = players[0] ? players[0].id : null;
+    if (room.settings.mode === 'roleplay') return startRp();
     if (players.length < 3) return 'Потрібно щонайменше 3 гравці';
     const pair = nextPair();
     players.forEach(p => { p.alive = true; p.char = ''; });
@@ -152,6 +158,60 @@ function createRoom(code) {
     S = { tally: null, phase: 'roles', theme: pair.theme, location: pair.loc, spyIds, sub: {}, voteNo: 1, notice: '', endsAt: 0, game: rid(3), bonus: [] };
     setTimer(T('roles'), toNames);
     return null;
+  }
+
+  // ---------- рольовий режим ----------
+  // Сценарій під точну кількість гравців; шпигун завжди отримує роль убивці. Партія:
+  // зачин → посвідчення й досьє → імена → сцени сценарію → обговорення → голосування → шанс убивці →
+  // (не вдалося) додатковий раунд → обговорення → друге голосування → як було задумано.
+  const rpSc = () => (S.rp ? ROLEPLAY.find(s => s.id === S.rp.id) : null);
+  const pidOf = role => Object.keys(S.rp.roleOf).find(id => S.rp.roleOf[id] === role && byId(id) && !byId(id).left) || null;
+  function startRp() {
+    const n = players.length;
+    const pool = ROLEPLAY.filter(s => s.players === n);
+    if (!pool.length) return `Рольовий режим — для ${RP_MIN}–${RP_MAX} гравців, а зараз ${n}`;
+    // спершу те, чого ще не грали тут і що найменше бачили присутні (за пам'яттю локацій)
+    const lists = [...players.map(p => seen.get(p.id)), seen.get('screen')].filter(Boolean);
+    const score = sc => { const k = room.rpPlayed.indexOf(sc.id); return (k >= 0 ? 1000 + k : 0) + lists.filter(l => l.includes(sc.location)).length; };
+    const best = Math.min(...pool.map(score));
+    const sc = pickOne(pool.filter(x => score(x) === best));
+    room.rpPlayed = room.rpPlayed.filter(x => x !== sc.id).concat(sc.id).slice(-60);
+    const spy = pickOne(players), others = shuffle(sc.roles.filter(r => r !== sc.killer)), roleOf = { [spy.id]: sc.killer };
+    players.filter(p => p !== spy).forEach((p, i) => { roleOf[p.id] = others[i]; });
+    players.forEach(p => { p.alive = true; p.char = ''; });
+    clearTimer();
+    S = { tally: null, phase: 'rpIntro', theme: sc.theme, location: sc.location, spyIds: [spy.id], sub: {}, voteNo: 1, notice: '', endsAt: 0, game: rid(3), bonus: [], rp: { id: sc.id, roleOf } };
+    setTimer(T('rpIntro'), toRoles);
+    return null;
+  }
+  function toRoles() { S.phase = 'roles'; S.sub = {}; setTimer(T('rpRoles'), toNames); }
+  // сцена: мовці по черзі; після останнього — уточнення, якщо воно є в сценарії
+  function rpScene(i) {
+    const sc = rpSc();
+    if (i >= sc.scenes.length) return rpDiscuss();
+    const order = sc.scenes[i].speakers.map(pidOf).filter(Boolean);
+    if (!order.length) return rpScene(i + 1);
+    S.phase = 'rpScene'; S.scene = i; S.order = order; S.idx = 0; S.stage = 'talk'; S.asker = null; S.afterAt = 0;
+    setTimer(rpTalkT(), rpAdvance);
+  }
+  const rpTalkT = () => T(S.order.length > 1 ? 'rpGroupTalk' : 'rpTalk');
+  const RP_AFTER_LOCK = 5000;   // уточнення не можна проскочити випадково: кнопка оживає за 5 с
+  function rpAdvance() {
+    if (S.phase === 'rpExtra') { S.idx++; return S.idx >= S.order.length ? rpDiscuss() : setTimer(T('rpExtra'), rpAdvance); }
+    if (S.stage === 'talk') {
+      S.idx++;
+      if (S.idx < S.order.length) return setTimer(rpTalkT(), rpAdvance);
+      const a = rpSc().scenes[S.scene].after;
+      if (a) { S.stage = 'after'; S.asker = a.by ? pidOf(a.by) : null; S.afterAt = Date.now(); return setTimer(T('rpAfter'), rpAdvance); }
+    }
+    rpScene(S.scene + 1);
+  }
+  function rpDiscuss() { S.phase = 'rpDiscuss'; S.stage = ''; S.order = null; setTimer(T('rpDiscuss'), () => toVote()); }
+  // додатковий раунд: кожен живий по черзі, у порядку ролей сценарію
+  function rpExtra() {
+    S.phase = 'rpExtra'; S.stage = '';
+    S.order = rpSc().roles.map(pidOf).filter(id => id && byId(id).alive); S.idx = 0;
+    setTimer(T('rpExtra'), rpAdvance);
   }
 
   // імена по колу: кожен бачить імена тих, хто вже назвався
@@ -194,6 +254,7 @@ function createRoom(code) {
   // S.slots — раунди партії; S.pre — скільки з них іде до допиту (0 або 1)
   const preCount = () => (S.pre == null ? 1 : S.pre);
   function afterNames() {
+    if (S.rp) return rpScene(0);
     const n = Math.max(0, Math.min(3, room.settings.rounds == null ? 2 : room.settings.rounds));
     S.slots = pickRounds(n); S.pre = S.slots.length >= 2 ? 1 : 0;
     if (S.pre) startSlot(0); else toQuestions();
@@ -351,6 +412,11 @@ function createRoom(code) {
     const maxVotes = S.spyIds.length > 1 ? 3 : 2;   // з двома шпигунами — до 3 голосувань
     if (S.voteNo >= maxVotes) return endGame('spy', 'survived');
     S.voteNo++;
+    if (S.rp) {   // у рольовому вбивця один: якщо гра йде далі, арештували не того
+      S.guess = ''; S.guessBy = null; S.tally = null;
+      S.notice = outs.length ? outs.map(o => `${nm(o)} — не вбивця`).join('. ') : 'Нікого не арештували';
+      return rpExtra();
+    }
     const parts = outs.length ? outs.map(o => (isSpy(o) ? `${nm(o)} — шпигун!` : `${nm(o)} — не шпигун`)) : ['Нікого не вигнали'];
     if (spiesLeft && outs.some(isSpy)) { const i = parts.map((t, k) => (isSpy(outs[k]) ? k : -1)).filter(k => k >= 0).pop(); parts[i] += spiesLeft > 1 ? ` Але серед вас ще ${spiesLeft} шпигуни` : ' Але серед вас є ще один'; }
     for (const w of S.wrong || []) if (!outs.includes(w.by)) parts.push(`${nm(w.by)} — шпигун, помилився з локацією й вибуває`);
@@ -383,7 +449,7 @@ function createRoom(code) {
     // архів номерів: що це була за партія
     const nm = id => { const p = byId(id); return p ? p.name : '?'; };
     room.history.unshift({ n: (room.history[0] ? room.history[0].n : 0) + 1, theme: S.theme, loc: S.location, spies: S.spyIds.map(nm), winner, reason,
-      guess: S.guess || '', guessBy: S.guessBy ? nm(S.guessBy) : '', out: (S.voteLog || []).flatMap(r => (r.outs || []).map(nm)), rounds: (S.slots || []).filter(Boolean), players: players.filter(p => !p.left).length, at: Date.now() });
+      guess: S.guess || '', guessBy: S.guessBy ? nm(S.guessBy) : '', out: (S.voteLog || []).flatMap(r => (r.outs || []).map(nm)), rounds: (S.slots || []).filter(Boolean), rp: S.rp ? rpSc().title : '', players: players.filter(p => !p.left).length, at: Date.now() });
     room.history = room.history.slice(0, 30);
   }
   function toLobby() { clearTimer(); S = { phase: 'lobby' }; players = players.filter(p => !p.left); players.forEach(p => { p.alive = true; p.char = ''; }); }
@@ -415,6 +481,15 @@ function createRoom(code) {
         } else if (i === S.idx) { S.idx--; nextItem(); }
       }
     }
+    if (S.order && ['rpScene', 'rpExtra'].includes(S.phase)) {
+      const i = S.order.indexOf(id);
+      if (i >= 0) {
+        S.order.splice(i, 1);
+        if (i < S.idx) S.idx--;
+        else if (i === S.idx && (S.phase === 'rpExtra' || S.stage === 'talk')) { S.idx--; rpAdvance(); }
+      }
+    }
+    if (S.phase === 'rpScene' && S.asker === id) S.asker = null;
     if (S.votes) for (const [k, t] of Object.entries(S.votes)) if (k === id || t === id) delete S.votes[k];
     if (S.cands) S.cands = S.cands.filter(x => x !== id);
     S.notice = (S.notice ? S.notice + " " : "") + `${who} вийшов із гри.`;
@@ -440,6 +515,10 @@ function createRoom(code) {
   // «Далі» / «Не чекати» від ведучого
   function hostNext() {
     switch (S.phase) {
+      case 'rpIntro': return toRoles();
+      case 'rpScene': if (S.stage === 'after' && Date.now() - S.afterAt < RP_AFTER_LOCK) return; return rpAdvance();
+      case 'rpExtra': return rpAdvance();
+      case 'rpDiscuss': return toVote();
       case 'roles': return toNames();
       case 'names': return nextName();
       case 'namesReveal': return afterNames();
@@ -497,6 +576,13 @@ function createRoom(code) {
         return {};
       case 'ready':
         if (S.phase === 'roles' && p) { S.sub[id] = true; if (players.every(x => x.left || S.sub[x.id])) toNames(); }
+        return {};
+      // рольовий: мовець закінчив розповідь; той, хто ставив уточнення, поставив питання
+      case 'rpDone':
+        if (((S.phase === 'rpScene' && S.stage === 'talk') || S.phase === 'rpExtra') && S.order[S.idx] === id && (b.idx == null || b.idx === S.idx)) rpAdvance();
+        return {};
+      case 'rpAsked':
+        if (S.phase === 'rpScene' && S.stage === 'after' && p && (S.asker ? S.asker === id : p.alive) && Date.now() - S.afterAt >= RP_AFTER_LOCK && (b.scene == null || b.scene === S.scene)) rpAdvance();
         return {};
       case 'name': {
         const t = String(b.text || '').trim().slice(0, 40);
@@ -645,6 +731,7 @@ function createRoom(code) {
           }
           if ([0, 1, 2, 3].includes(n.rounds)) st.rounds = n.rounds;
           if ([0, 1, 2, 3].includes(n.spies)) st.spies = n.spies;
+          if (['classic', 'roleplay'].includes(n.mode)) st.mode = n.mode;
           return {};
         }
         if (b.action === 'resetScore') { players.forEach(x => { x.score = 0; }); return {}; }
@@ -675,7 +762,7 @@ function createRoom(code) {
     const v = {
       code: room.code, phase: ph, now: Date.now(), endsAt: S.endsAt || 0, paused: !!S.paused, pausedLeft: S.pausedLeft || 0, game: S.game || '',
       theme: ph === 'lobby' ? null : S.theme, hostId: room.hostId,
-      spies: ph === 'lobby' ? spyCount(players.length, room.settings.spies) : S.spyIds.length, maxPlayers: MAX_PLAYERS,
+      spies: ph === 'lobby' ? (room.settings.mode === 'roleplay' ? 1 : spyCount(players.length, room.settings.spies)) : S.spyIds.length, rpRange: [RP_MIN, RP_MAX], maxPlayers: MAX_PLAYERS,
       notice: S.notice || '', voteNo: S.voteNo || 1, need: ph === 'vote' ? S.need || 1 : 1, extra: S.extra || null, slots: S.slots || null, pre: S.pre == null ? 1 : S.pre, slot: S.slot == null ? null : S.slot, lateIdx: S.lateIdx == null ? null : S.lateIdx,
       players: players.map(x => ({ id: x.id, name: x.name, alive: x.alive !== false, online: isOnline(x.id), char: showChars ? x.char : '', score: x.score || 0 })),
       settings: room.settings,
@@ -695,6 +782,18 @@ function createRoom(code) {
     if (ph === 'names') { v.order = S.order; v.idx = S.idx; v.named = S.sub; }
     if (ph === 'questions') v.qa = S.qa || { q: '', a: '' };
     v.chat = room.chat;
+    const sc = ph !== 'lobby' && rpSc();
+    if (sc) {
+      v.rp = { id: sc.id, title: sc.title, intro: sc.intro, nScenes: sc.scenes.length, roleOf: S.rp.roleOf };
+      if (ph === 'rpScene') {
+        const c = sc.scenes[S.scene];
+        v.rp.scene = { i: S.scene, title: c.title, host: c.host, group: c.speakers.length > 1,
+          after: S.stage === 'after' ? { text: c.after.text, by: S.asker || null, wait: Math.max(0, RP_AFTER_LOCK - (Date.now() - S.afterAt)) } : null };
+        v.order = S.order; v.idx = S.idx; v.stage = S.stage;
+      }
+      if (ph === 'rpExtra') { v.rp.extra = sc.extra; v.order = S.order; v.idx = S.idx; }
+      if (ph === 'end') { v.rp.plan = sc.plan; v.rp.killer = sc.killer; }
+    }
     if (ph === 'questions' || ph === 'items') { v.order = S.order; v.idx = S.idx; v.stage = S.stage; v.target = S.target || null; }
     if (ph === 'items' || ph === 'itemsDone') v.items = S.items;
     if (ph === 'drawReveal') v.drawings = S.drawings;
@@ -723,6 +822,7 @@ function createRoom(code) {
         vote: S.votes ? S.votes[p.id] || null : null,
         verdict: S.verdict && p.id in S.verdict ? S.verdict[p.id] : null,
       };
+      if (sc && S.rp.roleOf[p.id]) { const role = S.rp.roleOf[p.id]; v.me.rp = { role, text: sc.dossier[role] || '' }; }
       if ((ph === 'drawing' || ph === 'scene') && v.me.mine) v.me.mine = true;   // картинку назад не шлемо
     } else v.me = null;
     return v;
@@ -732,7 +832,7 @@ function createRoom(code) {
     const s = { ...S };
     if (s.phase === 'drawing' || s.phase === 'scene') s.sub = {};
     delete s.drawings; delete s.scenes;                                   // малюнки важкі — їх не зберігаємо
-    return { code: room.code, hostKey: room.hostKey, hostId: room.hostId, settings: room.settings, chat: room.chat, chatSeq: room.chatSeq, lastRounds: room.lastRounds, history: room.history, players, S: s, seen: Object.fromEntries(seen), played, recentThemes, t: Date.now() };
+    return { code: room.code, hostKey: room.hostKey, hostId: room.hostId, settings: room.settings, chat: room.chat, chatSeq: room.chatSeq, lastRounds: room.lastRounds, history: room.history, rpPlayed: room.rpPlayed, players, S: s, seen: Object.fromEntries(seen), played, recentThemes, t: Date.now() };
   }
   const TIMEOUT = {
     roles: toNames, names: nextName, namesReveal: afterNames, questions: nextAsk,
@@ -742,12 +842,13 @@ function createRoom(code) {
     scene: revealScene, sceneReveal: roundDone,
     vote: tally, voteResult: toGuess,
     guess: afterGuess, verdict: finishVerdict, words: revealWords, wordsReveal: () => toVote(),
+    rpIntro: toRoles, rpScene: rpAdvance, rpExtra: rpAdvance, rpDiscuss: () => toVote(),
   };
   function restore(d) {
     room.hostKey = d.hostKey; room.hostId = d.hostId;
     for (const [k, l] of Object.entries(d.seen || {})) setSeen(k, l);
     played = cleanSeen(d.played || d.used); recentThemes = (d.recentThemes || [d.lastTheme]).filter(t => THEMES[t]);
-if (d.settings) room.settings = { ...room.settings, ...d.settings, times: { ...((d.settings || {}).times || {}) } }; if (d.chat) { room.chat = d.chat; room.chatSeq = d.chatSeq || 0; } room.lastRounds = d.lastRounds || []; room.history = d.history || [];
+if (d.settings) room.settings = { ...room.settings, ...d.settings, times: { ...((d.settings || {}).times || {}) } }; if (d.chat) { room.chat = d.chat; room.chatSeq = d.chatSeq || 0; } room.lastRounds = d.lastRounds || []; room.history = d.history || []; room.rpPlayed = d.rpPlayed || [];
     players = d.players; S = d.S;
     if (S.phase === 'drawReveal') S.drawings = {};
     if (S.phase === 'sceneReveal') S.scenes = {};

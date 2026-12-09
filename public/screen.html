@@ -8,6 +8,8 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Ruslan+Display&family=Oswald:wght@500;700&family=Playfair+Display:ital,wght@0,900;1,700&family=PT+Serif:ital,wght@0,400;0,700;1,400&family=PT+Mono&display=swap">
 <link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lora:ital,wght@0,500;0,600;1,500;1,600&family=Cousine:wght@400;700&family=Cormorant+Garamond:ital,wght@1,600;1,700&family=Caveat:wght@500;700&display=swap">
+<link rel="stylesheet" href="/rp.css">
 </head>
 <body class="tv">
 <header class="top" id="top">
@@ -22,6 +24,7 @@
 <footer class="tv-foot" id="foot" hidden></footer>
 <script src="/qrcode.js"></script>
 <script src="/common.js"></script>
+<script src="/rp.js"></script>
 <script>
 // ===== Шпигун — великий екран (ноутбук / ТВ) =====
 // /screen            — створити кімнату, де ведучий — цей екран (гравці лише з телефонів)
@@ -119,7 +122,8 @@ function view() {
           <div class="plist cols">${s.players.length ? s.players.map((p, i) => `
             <div class="prow ${p.online ? '' : 'off'}" style="--i:${i}">${av(p)}<span class="nm">${esc(p.name)}</span><span class="lead"></span>${p.id === s.hostId ? '<span class="tag">♛ редактор</span>' : ''}
             ${s.amHost ? `<button class="x" data-kick="${p.id}" aria-label="Прибрати">${ICON.close}</button>` : ''}</div>`).join('') : '<p class="fine">Поки нікого… Чекаємо перших агентів.</p>'}</div></section>
-          ${R.settings(s)}
+          ${RP.lobbyTabs(s)}
+          ${s.settings.mode === 'roleplay' ? '' : R.settings(s)}
           ${R.scores(s)}
           ${R.history(s)}
           <button class="linkbtn" id="soundBtn" style="justify-self:start">${Sound.on ? ICON.sound + 'Звук увімкнено' : ICON.mute + 'Звук вимкнено'}</button>
@@ -177,15 +181,35 @@ function view() {
 const REVEAL = ['namesReveal', 'drawReveal', 'itemsDone', 'emojiReveal', 'sceneReveal', 'reviewReveal', 'horoscopeReveal', 'adsReveal', 'headlineReveal', 'voteResult', 'wordsReveal'];
 function actions() {
   if (!st.amHost) return '';
-  if (st.phase === 'lobby') { const n = st.players.filter(p => p.online).length; return `<button class="btn primary" data-host="start" ${n < 3 ? 'disabled' : ''}><span class="star">☞</span>Відкрити засідання · ${n}</button>`; }
+  if (st.phase === 'lobby') { const n = st.players.filter(p => p.online).length; return `<button class="btn primary" data-host="start" ${n < 3 || !RP.startOk(st) ? 'disabled' : ''}><span class="star">☞</span>Відкрити засідання · ${n}</button>`; }
   if (st.phase === 'end') return `<button class="btn" data-host="lobby">У лобі</button><button class="btn primary" data-host="start"><span class="star">★</span>Новий номер</button>`;
   if (REVEAL.includes(st.phase)) return `<button class="btn primary" data-host="next">Далі →</button>`;
   if (st.phase === 'verdict') return '';
   return `${['questions', 'items'].includes(st.phase) && st.stage !== 'pick' ? R.hostCtl(st) : ''}<button class="btn ghost small skip" data-host="next">${['questions', 'items', 'names'].includes(st.phase) ? 'Наступний хід →' : 'Далі без них →'}</button>`;
 }
 
+// рольовий режим: сцена 1280×720, підганяємо під вікно
+const fitTv = () => { const v = $('.rpv.tv'); if (v) v.style.setProperty('--k', Math.min(innerWidth / 1280, innerHeight / 720)); };
+addEventListener('resize', fitTv);
+function renderRp() {
+  const s = st;
+  const key = JSON.stringify(['rp', s.game, s.phase, s.stage, s.idx, s.rp.scene && s.rp.scene.i, s.notice, s.guess, s.amHost, s.players.map(p => [p.id, p.char, p.alive, p.left]), s.named, s.done, s.res, s.end && s.end.reason]);
+  if (key === lastKey) return Timer.tick();
+  lastKey = key;
+  const pk = s.game + s.phase + (s.stage || '') + (s.rp.scene ? s.rp.scene.i : '');
+  const fresh = pk !== lastPhaseKey; lastPhaseKey = pk;
+  if (fresh) s.phase === 'end' ? Sound.press() : s.phase === 'voteResult' ? Sound.reveal() : Sound.paper();
+  $('#main').innerHTML = `<div class="rpv tv">${RP.tv(s)}</div>`;
+  fitTv();
+  $('#main').querySelectorAll('[data-host]').forEach(b => b.onclick = () => { b.disabled = true; act(b.dataset.host, b.dataset.host === 'next' ? { ph: st.phase, stg: st.stage || '' } : {}); });
+  RP.mount($('#main'));
+  Timer.tick();
+}
 function render() {
   const s = st;
+  const rpOn = !!(s.rp && s.phase !== 'lobby');
+  document.body.classList.toggle('rp', rpOn);
+  if (rpOn) return renderRp();
   $('#codeChip').textContent = s.code;
   $('#themeChip').textContent = s.theme ? `❧ Рубрика: ${s.theme} ❧` : '❧ Збір товариства ❧';
   $('#stripL').textContent = PHASE_NAME[s.phase] || 'Вечірній випуск';
