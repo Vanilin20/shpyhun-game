@@ -2,3 +2,6 @@ node_modules/
 used-locations.json
 tunnel-log.txt
 undefined/
+
+# референси дизайну — лише локально (картинки з інтернету)
+design-refs/
