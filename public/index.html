@@ -52,7 +52,7 @@
 <div class="hostbar" id="hostbar" hidden><div class="inner"></div></div>
 <div class="overlay" id="overlay" hidden></div>
 <div class="chat" id="chat" hidden>
-  <div class="chat-head"><span><b>Листи до редакції</b><small>чат кімнати</small></span><button class="iconbtn" id="chatClose" aria-label="Закрити"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <div class="chat-head"><span><b class="chat-title-classic">Листи до редакції</b><b class="chat-title-rp">Чат справи</b><small>чат кімнати</small></span><button class="iconbtn" id="chatClose" aria-label="Закрити"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
   <div class="chat-list" id="chatList"></div>
   <form class="chat-form" id="chatForm"><input type="text" id="chatIn" maxlength="200" placeholder="Повідомлення…" autocomplete="off"><button class="btn primary small" type="submit" aria-label="Надіслати"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12l16-8-6 16-2-6z"/></svg></button></form>
 </div>
@@ -62,9 +62,9 @@
 <script>
 // ===== Шпигун — телефон гравця =====
 $('#ringSlot').innerHTML = Timer.html();
-const urlRoom = (new URLSearchParams(location.search).get('r') || '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4);
+const urlRoom = normalizeRoomCode(new URLSearchParams(location.search).get('r'));
 let SES = store.get('spy_session');           // { room, token, id }
-let lastPhase = '';
+let lastPhase = '', lastInputKey = '', joinPending = false;
 let st = null, live = null, lastKey = '', drawSent = false, canvasApi = null, buzzed = '', confettiFor = '';
 
 fetch(API + '/exists', { cache: 'no-store' }).catch(() => {});   // будимо сервер одразу при відкритті сторінки
@@ -103,7 +103,7 @@ async function boot() {
 }
 function enter() {
   if (live) live.stop();
-  lastKey = ''; st = null;
+  lastKey = ''; lastInputKey = ''; st = null;
   history.replaceState(null, '', '/?r=' + SES.room);
   live = Live({
     room: SES.room, token: SES.token, onState,
@@ -139,6 +139,16 @@ const RULES = `<details class="rules"><summary><span>Правила гри</span
   <li><b>Рахунок:</b> перемога шпигуна — +2 кожному шпигуну, перемога мирних — +1 кожному мирному. Бонуси: <b>детектив +1</b> — мирному, що хоч раз голосував за шпигуна; <b>перша шпальта +1</b> — за найкращий запис у «Газеті».</li>
   <li><b>Налаштування</b> в лобі: які рубрики грають і скільки, кількість шпигунів, час на кожен етап.</li></ol></details>`;
 
+function readPlayerName() {
+  const field = $('#nameIn'), name = field.value.trim();
+  if (!name) {
+    field.focus();
+    toast("Спершу введи ім'я");
+    return '';
+  }
+  store.set('spy_name', name);
+  return name;
+}
 function home(msg) {
   chrome(false); lastKey = 'home';
   const saved = store.get('spy_name') || '';
@@ -166,9 +176,8 @@ function home(msg) {
     <a class="linkbtn center" href="/screen">Є ноутбук чи ТВ? Відкрий великий екран →</a>
   </div>`;
   document.querySelectorAll('[data-home]').forEach(b => b.onclick = () => { if (b.classList.contains('on')) return; store.set('spy_home_mode', b.dataset.home); Sound.paper && Sound.paper(); window.scrollTo(0, 0); home(); });
-  const name = () => { const n = $('#nameIn').value.trim(); if (!n) { $('#nameIn').focus(); toast("Спершу введи ім'я"); } else store.set('spy_name', n); return n; };
   $('#createBtn').onclick = async () => {
-    const n = name(); if (!n) return;
+    const n = readPlayerName(); if (!n) return;
     $('#createBtn').disabled = true;
     const wakeTimer = setTimeout(() => toast('Сервер прокидається… це може зайняти до хвилини'), 1200);
     const r = await postApi({ action: 'create', name: n, seen: Seen.list() });
@@ -178,15 +187,17 @@ function home(msg) {
     if (rpHome) await api('settings', { settings: { mode: 'roleplay' } });   // кімната одразу в рольовому режимі
     enter();
   };
-  const join = async () => {
-    const code = $('#codeIn').value.toUpperCase().replace(/[^A-Z]/g, '');
-    if (code.length !== 4) { $('#codeIn').focus(); return toast('Код кімнати — 4 літери'); }
-    const n = name(); if (!n) return;
-    doJoin(code, n);
+  const codeIn = $('#codeIn');
+  const join = () => {
+    if (joinPending || $('#createBtn').disabled) return;
+    const code = normalizeRoomCode(codeIn.value);
+    if (code.length !== 4) { codeIn.focus(); return toast('Код кімнати — 4 літери'); }
+    const n = readPlayerName();
+    if (n) doJoin(code, n);
   };
   $('#joinBtn').onclick = join;
-  $('#codeIn').oninput = e => { e.target.value = e.target.value.toUpperCase().replace(/[^A-ZА-ЯІЇЄҐ]/gi, ''); };
-  $('#codeIn').onkeydown = e => { if (e.key === 'Enter') join(); };
+  codeIn.oninput = () => { codeIn.value = normalizeRoomCode(codeIn.value); };
+  codeIn.onkeydown = e => { if (e.key === 'Enter') join(); };
   loadMyRooms();
 }
 async function loadMyRooms() {
@@ -200,15 +211,25 @@ async function loadMyRooms() {
   box.hidden = false;
   box.innerHTML = `<h2 class="sec-title">Мої кімнати</h2>` + alive.map(({ x, j }) => `
     <div class="mroom"><button class="mr-go" data-room="${x.room}"><b class="mr-code">${x.room}</b><span>${x.host ? '♛ ти ведучий' : 'ти гравець'}${j && j.phase ? ' · ' + (PH_LABEL[j.phase] || 'йде гра') + ' · ' + j.n + ' гр.' : ''}</span><i>Повернутись →</i></button><button class="mr-x" data-del="${x.room}" aria-label="Забути кімнату">×</button></div>`).join('');
-  box.querySelectorAll('[data-room]').forEach(b => b.onclick = () => { const x = myRooms().find(y => y.room === b.dataset.room); if (!x) return; SES = { room: x.room, token: x.token, id: x.id }; store.set('spy_session', SES); enter(); });
-  box.querySelectorAll('[data-del]').forEach(b => b.onclick = () => { forgetRoom(b.dataset.del); b.closest('.mroom').remove(); if (!box.querySelector('.mroom')) box.hidden = true; });
+  box.querySelectorAll('[data-room]').forEach(b => b.onclick = () => { if (joinPending) return; const x = myRooms().find(y => y.room === b.dataset.room); if (!x) return; SES = { room: x.room, token: x.token, id: x.id }; store.set('spy_session', SES); enter(); });
+  box.querySelectorAll('[data-del]').forEach(b => b.onclick = () => { if (joinPending) return; forgetRoom(b.dataset.del); b.closest('.mroom').remove(); if (!box.querySelector('.mroom')) box.hidden = true; });
 }
 async function doJoin(code, n) {
+  if (joinPending) return;
+  joinPending = true;
+  const controls = [...$('#main').querySelectorAll('#joinBtn, #createBtn, #otherBtn, [data-home], [data-room], [data-del]')].filter(b => !b.disabled);
+  controls.forEach(b => { b.disabled = true; });
   const wakeTimer = setTimeout(() => toast('Сервер прокидається… це може зайняти до хвилини'), 1200);
-  const r = await postApi({ action: 'join', room: code, name: n, seen: Seen.list() });
-  clearTimeout(wakeTimer);
-  if (r.error) return r.noRoom ? home(r.error) : joinScreen(code, r.error);
-  SES = { room: code, token: r.token, id: r.id }; store.set('spy_session', SES); rememberRoom(SES, false); enter();
+  try {
+    const r = await postApi({ action: 'join', room: code, name: n, seen: Seen.list() });
+    if (r.error) return r.noRoom ? home(r.error) : joinScreen(code, r.error);
+    SES = { room: code, token: r.token, id: r.id };
+    store.set('spy_session', SES); rememberRoom(SES, false); enter();
+  } finally {
+    clearTimeout(wakeTimer);
+    joinPending = false;
+    controls.forEach(b => { b.disabled = false; });
+  }
 }
 function joinScreen(code, msg) {
   chrome(false); lastKey = 'join';
@@ -226,7 +247,11 @@ function joinScreen(code, msg) {
     </section>
     <button class="linkbtn" id="otherBtn">Інша кімната</button>
   </div>`;
-  const go = () => { const n = $('#nameIn').value.trim(); if (!n) return $('#nameIn').focus(); store.set('spy_name', n); doJoin(code, n); };
+  const go = () => {
+    if (joinPending) return;
+    const n = readPlayerName();
+    if (n) doJoin(code, n);
+  };
   $('#joinBtn').onclick = go;
   $('#nameIn').onkeydown = e => { if (e.key === 'Enter') go(); };
   $('#otherBtn').onclick = () => { history.replaceState(null, '', '/'); home(); };
@@ -247,36 +272,78 @@ function onState(v) {
 }
 
 // ---------- досьє ----------
-function dossier() {
+function dossier(secretId = 'dossier-content') {
   const m = me(), spy = m.isSpy, loc = spy ? '???' : m.location;
   const longest = Math.max(...loc.split(/\s+/).map(w => w.length));
   const fs = Math.max(26, Math.min(62, Math.floor(290 / (longest * 0.74))));
   return `<section class="paper dossier clip" aria-label="Твоя роль">
-    <div class="d-head"><span class="d-to">Особисто<br>для: ${esc(P(m.id).name)}</span><span class="stamp">Цілком таємно</span></div>
+    <div class="d-secret" id="${secretId}"><div class="d-head"><span class="d-to">Особисто<br>для: ${esc(P(m.id).name)}</span><span class="stamp">Цілком таємно</span></div>
     <div class="d-grid"><div><span class="lbl">Рубрика</span><span class="d-v">${esc(st.theme)}</span></div>
       <div class="r"><span class="lbl">Твоя роль</span><span class="d-v ${spy ? 'spyline' : ''}">${spy ? 'Шпигун' : 'Мирний'}</span></div></div>
     <div class="d-loc"><span class="lbl">Місце події</span><span class="d-big ${spy ? 'spyline' : ''}" style="font-size:${fs}px">${esc(loc)}</span></div>
     ${spy && m.partners.length ? `<div class="d-partner"><span class="lbl">Твій напарник</span><b class="spyline">${m.partners.map(esc).join(', ')}</b></div>` : ''}
-    <p class="d-note">${spy ? `Локацію ${m.partners.length ? 'ви не знаєте' : 'ти не знаєш'}. Вдавай, що знаєш, — і вгадай її.` : st.spies > 1 ? `Серед вас ${st.spies === 3 ? 'ТРИ' : 'ДВА'} шпигуни. Вони знають лише тему й знають одне одного.` : 'Серед вас шпигун. Він знає лише тему.'}</p>
-    <div class="cover"><span class="stamp">Цілком таємно</span><b>Натисни й тримай</b><small>щоб прочитати вирізку</small></div>
+    <p class="d-note">${spy ? `Локацію ${m.partners.length ? 'ви не знаєте' : 'ти не знаєш'}. Вдавай, що знаєш, — і вгадай її.` : st.spies > 1 ? `Серед вас ${st.spies === 3 ? 'ТРИ' : 'ДВА'} шпигуни. Вони знають лише тему й знають одне одного.` : 'Серед вас шпигун. Він знає лише тему.'}</p></div>
+    <button type="button" class="cover" aria-expanded="false" aria-controls="${secretId}"><span class="stamp">Цілком таємно</span><b>Натисни й тримай</b><small>щоб прочитати вирізку</small></button>
   </section>`;
 }
-function holdToReveal(el) {
+function holdToReveal(el, control) {
   if (!el) return;
-  const on = e => { e.preventDefault(); if (!el.classList.contains('open')) Sound.paper(); el.classList.add('open'); };
-  const off = () => el.classList.remove('open');
+  const setOpen = open => {
+    if (open && !el.classList.contains('open')) Sound.paper();
+    el.classList.toggle('open', open);
+    if (control) control.setAttribute('aria-expanded', String(open));
+  };
+  const on = e => { e.preventDefault(); setOpen(true); };
+  const off = () => setOpen(false);
   el.addEventListener('pointerdown', on); el.addEventListener('pointerup', off);
   el.addEventListener('pointerleave', off); el.addEventListener('pointercancel', off);
   el.addEventListener('contextmenu', e => e.preventDefault());
+  return setOpen;
 }
+function bindClassicDossier(el) {
+  const cover = el.querySelector('.cover');
+  const setOpen = holdToReveal(el, cover);
+  cover.onkeydown = e => {
+    if (e.key === 'Escape') {
+      setOpen(false);
+      return;
+    }
+    if (e.key !== ' ' && e.key !== 'Enter') return;
+    e.preventDefault();
+    if (!e.repeat) setOpen(true);
+  };
+  cover.onkeyup = e => {
+    if (e.key !== ' ' && e.key !== 'Enter') return;
+    e.preventDefault();
+    setOpen(false);
+  };
+  cover.onblur = () => setOpen(false);
+  return setOpen;
+}
+function closeClassicDossiers() {
+  document.querySelectorAll('.dossier.open').forEach(el => {
+    el.classList.remove('open');
+    el.querySelector('.cover').setAttribute('aria-expanded', 'false');
+  });
+}
+addEventListener('blur', closeClassicDossiers);
+document.addEventListener('visibilitychange', () => { if (document.hidden) closeClassicDossiers(); });
+
 $('#roleBtn').onclick = () => {
-  const o = $('#overlay');
-  o.innerHTML = `<div class="ov-box">${dossier()}<div class="row"><button class="btn wide" id="ovClose">Сховати</button><button class="btn ghost wide" id="ovLeave">Вийти з гри</button></div></div>`;
-  o.querySelector('#ovClose').onclick = () => { o.hidden = true; };
-  o.querySelector('#ovLeave').onclick = () => { o.hidden = true; leave(); };
+  const opener = $('#roleBtn'), o = $('#overlay');
+  o.innerHTML = `<div class="ov-box">${dossier('ov-dossier-content')}<div class="row"><button class="btn wide" id="ovClose">Сховати</button><button class="btn ghost wide" id="ovLeave">Вийти з гри</button></div></div>`;
+  const setOpen = bindClassicDossier(o.querySelector('.dossier'));
+  const close = () => {
+    setOpen(false);
+    o.hidden = true;
+    opener.focus({ preventScroll: true });
+  };
+  o.querySelector('#ovClose').onclick = close;
+  o.querySelector('#ovLeave').onclick = () => { close(); leave(); };
+  o.onclick = e => { if (e.target === o) close(); };
+  o.onkeydown = e => { if (e.key === 'Escape') { e.preventDefault(); close(); } };
   o.hidden = false;
-  holdToReveal(o.querySelector('.dossier'));
-  o.onclick = e => { if (e.target === o) o.hidden = true; };
+  o.querySelector('.cover').focus({ preventScroll: true });
 };
 
 // ---------- малювання ----------
@@ -437,7 +504,7 @@ const TEXT_UI = {
 const FAV_TITLE = { reviewReveal: ['review', 'Відгуки відвідувачів'], horoscopeReveal: ['horoscope', 'Гороскоп на сьогодні'], adsReveal: ['ads', 'Дрібні оголошення'], headlineReveal: ['headline', 'Головні новини дня'] };
 function textRound(s, m) {
   const u = TEXT_UI[s.phase];
-  if (!m.alive) return `${R.phaseTag(s)}${outBanner()}${wait('Інші пишуть…')}`;
+  if (!m.alive) return `${R.phaseTag(s)}${outBanner()}${wait('Інші гравці готують матеріали для газети…')}`;
   if (m.mine) return `${R.phaseTag(s)}<div class="paper" style="--rot:1deg"><div class="lbl">${u.ready}</div><p class="center">${esc(m.mine)}</p></div>${wait('Чекаємо інших…')}`;
   return `${R.phaseTag(s)}<h1>${u.h}</h1><p class="muted">${m.isSpy ? `Ти шпигун. Пиши так, ніби знаєш місце, — підлаштуйся під тему «${esc(s.theme)}».` : u.p}</p>
     <textarea id="rtxt" maxlength="140" rows="3" placeholder="${esc(u.ph)}"></textarea>
@@ -449,29 +516,37 @@ function screenHtml() {
   const s = st, m = me(), cur = s.order ? s.order[s.idx] : null;
   switch (s.phase) {
     case 'lobby': {
-      const n = s.players.length, host = P(s.hostId);
-      return `<section class="roomcard">
-          <div class="ad"><span class="cl-top">Оголошення</span><span class="ad-sub">Шукаємо агентів!</span><span class="cl-sub">Пароль до дверей:</span>
-            <span class="code">${esc(s.code)}</span><span class="fine">☞ друзі сканують QR або відкривають посилання — з будь-якої мережі</span></div>
+      const n = s.players.length, online = s.players.filter(p => p.online).length, host = P(s.hostId);
+      return `${RP.lobbyTabs(s)}
+        ${notice()}
+        <section class="roomcard lobby-invite" aria-label="Запрошення">
+          <div class="ad"><span class="cl-top">Запрошення</span><span class="cl-sub">Код кімнати</span><span class="code">${esc(s.code)}</span></div>
           <div class="qr">${qrSvg(shareLink())}</div>
-          <div class="row"><button class="btn small" id="shareBtn">${ICON.share}Поділитися</button><button class="btn small" id="copyBtn">${ICON.link}Скопіювати</button></div>
+          <p class="fine">Друзі сканують QR або відкривають посилання з будь-якої мережі.</p>
+          <div class="row even"><button class="btn small" id="shareBtn">${ICON.share}Поділитися</button><button class="btn small" id="copyBtn">${ICON.link}Скопіювати</button></div>
         </section>
         <section class="present">
           <div class="sec-head"><span>Присутні · ${n} / ${s.maxPlayers}</span>${s.spies > 1 ? `<small class="acc">${s.spies === 3 ? 'три' : 'два'} шпигуни</small>` : ''}</div>
-          <div class="plist">${s.players.map((p, i) => `
-            <div class="prow ${p.online ? '' : 'off'}" style="--i:${i}">${av(p)}<span class="nm">${esc(p.name)}${p.id === m.id ? ' <i>(ти)</i>' : ''}</span><span class="lead"></span>
-              ${p.id === s.hostId ? '<span class="tag">♛ редактор</span>' : p.online ? '' : '<span class="tag">поза мережею</span>'}
-              ${s.amHost && p.id !== m.id ? `<button class="x" data-kick="${p.id}" aria-label="Прибрати ${esc(p.name)}">${ICON.close}</button>` : ''}</div>`).join('')}</div>
+          <ul class="lobby-roster">${s.players.map((p, i) => {
+            const sil = lobbySilhouette(p, i);
+            return `<li class="lobby-player" data-lobby-player="${p.id}">
+              ${lobbyPortrait(sil)}
+              <b class="lobby-player-name">${esc(p.name)}</b>
+              <div class="lobby-player-status">${p.id === m.id ? '<span>Ти</span>' : ''}${p.id === s.hostId ? '<span>Редактор</span>' : ''}${p.online ? '' : '<span class="acc">Поза мережею</span>'}</div>
+              ${p.id === m.id ? `<button class="btn small lobby-silhouette-button" data-lobby-sil="${sil % 6 + 1}">Інший силует</button>` : ''}
+              ${s.amHost && p.id !== m.id ? `<button class="lobby-kick" data-kick="${p.id}" aria-label="Прибрати ${esc(p.name)}">${ICON.close}</button>` : ''}
+            </li>`;
+          }).join('')}</ul>
         </section>
-        ${RP.lobbyTabs(s)}
-        ${s.settings.mode === 'roleplay' ? '' : R.settings(s)}
+        ${R.settings(s, true)}
+        ${s.amHost ? `<div class="lobby-start">
+          ${online < 3 ? `<p class="muted center">Потрібно щонайменше 3 гравці в мережі.</p>` : ''}
+          <button class="btn primary wide" data-host="start" ${online < 3 ? 'disabled' : ''}><span class="star">☞</span>Відкрити засідання · ${online}</button>
+        </div>` : waiting(`Чекаємо, поки <b>${esc(host.name)}</b> відкриє засідання`)}
         ${R.scores(s)}
         ${R.history(s)}
-        ${notice()}
-        ${s.amHost ? (s.settings.mode !== 'roleplay' && n < 3 ? `<p class="muted center">Потрібно ще ${3 - n} ${3 - n === 1 ? 'гравець' : 'гравці'}, щоб почати.</p>` : '')
-                   : `<div class="waiting">Чекаємо, поки <b>${esc(host.name)}</b> відкриє засідання</div>`}
         ${RULES}
-        <p class="fine center">Є ноутбук чи ТВ? Відкрий на ньому <b>${esc(location.host)}/screen</b> і введи код <b>${esc(s.code)}</b> — там буде видно все разом.</p>
+        <a class="linkbtn center" href="/screen?r=${encodeURIComponent(s.code)}">Великий екран →</a>
         <div class="row links"><button class="linkbtn" id="soundBtn">${Sound.on ? ICON.sound + 'Звук увімкнено' : ICON.mute + 'Звук вимкнено'}</button>${Sound.on ? '<button class="linkbtn" id="soundTest">Перевірити звук</button>' : ''}
         <button class="linkbtn" id="homeBtn">☰ Мої кімнати</button><button class="linkbtn" id="leaveBtn">${ICON.door}Вийти з кімнати</button></div>`;
     }
@@ -524,7 +599,7 @@ function screenHtml() {
     case 'items': {
       const it = s.items.find(x => x.by === cur && s.stage === 'explain');
       const curIdx = it ? s.items.indexOf(it) : -1;
-      const head = R.phaseTag(s, `Предмети · ${s.idx + 1} / ${s.order.length}`);
+      const head = R.phaseTag(s, `Предмети · ${s.idx + 1} / ${s.order.length}`) + R.pauseBanner(s);
       if (cur === m.id && s.stage === 'pick') return `${head}<h1>Обери свій предмет</h1>
         <p class="muted">Потім у тебе буде до 2 хвилин, щоб розповісти, як він пов'язаний з локацією.</p>${R.items(s, { pickable: true })}`;
       if (cur === m.id && s.settings.remote) return `${head}<div class="hero-item"><span class="e">${it.e}</span><span class="n">${esc(it.n)}</span></div>
@@ -546,7 +621,7 @@ function screenHtml() {
       return `${R.phaseTag(s)}<h1>Три емодзі</h1>
         <p class="muted">${m.isSpy ? `Ти шпигун. Підбери 3 емодзі, які пасують до теми «${esc(s.theme)}».` : 'Опиши локацію трьома емодзі. Так, щоб свої впізнали, а шпигун — ні.'}</p>
         <div class="emo-slots" id="slots"><span></span><span></span><span></span></div>
-        <input type="text" id="txt" maxlength="60" placeholder="Відкрий емодзі на клавіатурі" autocomplete="off" inputmode="text">
+        <input type="text" id="txt" maxlength="60" placeholder="Введи три емодзі" aria-label="Три емодзі" autocomplete="off" inputmode="text">
         <button class="btn primary wide" id="send" disabled>Готово</button><div id="dots"></div>`;
     }
     case 'emojiReveal':
@@ -583,7 +658,7 @@ function screenHtml() {
     }
     case 'voteResult':
       return `${R.phaseTag(s, 'Вирок')}<div class="verdict-out">${R.outs(s, true)}
-        <p class="deck-line">Хто вони насправді — редакція повідомить пізніше.</p></div>${R.bars(s)}`;
+        <p class="deck-line">Хто вони насправді — редакція повідомить пізніше.</p></div>${R.bars(s, { hideZero: true })}`;
     case 'guess':
       if (m.canGuess) return `${R.phaseTag(s)}<span class="stamp">Шанс шпигуна</span><h1 class="headline">Назви локацію</h1>
         <p class="muted">Вгадаєш — перемога${m.partners.length ? ' для обох' : ''}. Помилишся — ${m.partnerIn ? 'вибуваєш ти, а напарник грає далі' : 'програш'}. Можна не ризикувати${m.alive ? ' й грати далі' : ''}.${m.partnerIn ? ' Напарник вирішує окремо.' : ''}</p>
@@ -627,10 +702,7 @@ function hostbarHtml() {
   const s = st;
   if (!s.amHost) return '';
   const tag = '<span class="tag">♛ Ти —<br>редактор</span>';
-  if (s.phase === 'lobby') {
-    const n = s.players.filter(p => p.online).length;
-    return `${tag}<button class="btn primary" data-host="start" ${n < 3 || !RP.startOk(s) ? 'disabled' : ''}><span class="star">☞</span>Відкрити засідання · ${n}</button>`;
-  }
+  if (s.phase === 'lobby') return '';
   if (s.phase === 'end') return `${tag}<button class="btn" data-host="lobby">У лобі</button><button class="btn primary" data-host="start"><span class="star">★</span>Новий номер</button>`;
   if (REVEAL.includes(s.phase)) return `${tag}<button class="btn primary" data-host="next">Далі →</button>`;
   if (s.phase === 'verdict') return '';   // рішення мирних не пропускається
@@ -654,22 +726,40 @@ function render() {
   $('#themeChip').textContent = s.theme ? `❧ Рубрика: ${s.theme} ❧` : '❧ Збір товариства ❧';
   $('#stripL').textContent = PHASE_NAME[s.phase] || 'Вечірній випуск';
   const myChar = P(m.id).char; $('#stripR').textContent = myChar ? 'Ти: ' + myChar : 'Ціна: 1 підозра';
-  $('#roleBtn').hidden = ['lobby', 'end'].includes(s.phase) || (s.phase === 'roles' && !m.mine);
+  $('#roleBtn').hidden = ['lobby', 'roles', 'end'].includes(s.phase);
   if (s.phase !== 'drawing') { drawSent = false; canvasApi = null; }
   if (s.phase !== 'scene') { sceneSent = false; sceneApi = null; }
   if (['lobby', 'end'].includes(s.phase)) $('#overlay').hidden = true;
 
+  if (s.phase === 'lobby') syncLobbySilhouettes($('#main'), s.players);
   const key = JSON.stringify([s.paused, s.pausedLeft, s.game, s.phase, s.stage, s.qi, s.idx, s.target, s.voteNo, s.notice, s.cands, s.hostId, s.amHost, m.alive, m.vote, m.verdict, !!m.mine, m.favPick, m.canGuess, m.guessed, s.settings, s.players.map(p => p.score), Sound.on,
     s.phase === 'lobby' ? s.players.map(p => [p.id, p.name, p.online]) : 0, s.phase === 'items' ? s.items.map(i => [i.by, i.txt]) : 0, s.qa, s.named, s.res, s.end && s.end.reason]);
   if (key !== lastKey) {
-    const keepFocus = document.activeElement && document.activeElement.id === 'txt' && lastKey && JSON.parse(lastKey)[1] === s.phase;
-    lastKey = key;
-    const typed = keepFocus ? $('#txt').value : null;
     const phaseKey = s.game + s.phase + (s.stage || '');
+    const inputKey = JSON.stringify([s.game, s.phase, s.stage, s.qi, s.idx, s.target]);
+    const active = document.activeElement;
+    const keepSilhouetteFocus = s.phase === 'lobby' && active?.matches('[data-lobby-sil]');
+    const keepFocus = inputKey === lastInputKey && active?.matches('#txt, #rtxt, #rvtxt');
+    const draft = keepFocus ? {
+      id: active.id,
+      value: active.value,
+      selection: [active.selectionStart, active.selectionEnd, active.selectionDirection],
+      stars: active.id === 'rvtxt' ? [...$('#stars').querySelectorAll('[data-s].on')].at(-1)?.dataset.s : null,
+    } : null;
+    lastKey = key;
+    lastInputKey = inputKey;
     if (phaseKey !== lastPhase) { if (lastPhase) s.phase === 'end' ? Sound.press() : REVEAL.includes(s.phase) ? Sound.reveal() : Sound.paper(); lastPhase = phaseKey; }
     $('#main').innerHTML = `<div class="screen-in page-${s.phase}">${screenHtml()}</div>`;
     bind();
-    if (typed != null && $('#txt')) { $('#txt').value = typed; $('#txt').focus(); }
+    if (keepSilhouetteFocus) $('[data-lobby-sil]')?.focus({ preventScroll: true });
+    const field = draft && document.getElementById(draft.id);
+    if (field) {
+      field.value = draft.value;
+      field.focus({ preventScroll: true });
+      field.setSelectionRange(...draft.selection);
+      if (draft.stars) $(`#stars [data-s="${draft.stars}"]`)?.click();
+      field.dispatchEvent(new Event('input'));
+    }
     if (s.phase === 'end' && confettiFor !== s.game) {
       confettiFor = s.game;
       const spyWon = s.end.winner === 'spy';
@@ -687,7 +777,7 @@ function render() {
   const hk = hb + [s.game, s.phase, s.stage, s.qi, s.idx].join();   // новий хід — кнопка знову активна
   if (hb && $('#hostbar .inner').dataset.k !== hk) {
     $('#hostbar .inner').dataset.k = hk; $('#hostbar .inner').innerHTML = hb;
-    $('#hostbar').querySelectorAll('[data-host]').forEach(b => b.onclick = () => { b.disabled = true; api(b.dataset.host, b.dataset.host === 'next' ? { ph: st.phase, stg: st.stage || '' } : {}); if (!['next', 'start', 'lobby'].includes(b.dataset.host)) setTimeout(() => { b.disabled = false; }, 700); });
+    bindHostButtons($('#hostbar'), s, api);
   }
   // вібрація, коли твій хід
   const cur = s.order ? s.order[s.idx] : null;
@@ -702,16 +792,17 @@ function render() {
 function renderRp() {
   const s = st, m = me(), cur = s.order ? s.order[s.idx] : null;
   $('#overlay').hidden = true;
-  const key = JSON.stringify(['rp', s.game, s.phase, s.stage, s.idx, s.rp.scene && s.rp.scene.i, s.notice, s.guess, s.amHost, s.hostId, m.alive, m.vote, m.verdict, !!m.mine, m.canGuess, m.guessed, RP.stepOf(s),
-    s.players.map(p => [p.id, p.char, p.alive, p.left]), s.named, s.done, s.res, s.end && s.end.reason]);
+  const key = JSON.stringify(['rp', s.game, s.phase, s.stage, s.idx, s.turnId, s.paused, s.rp.scene && s.rp.scene.i, s.notice, s.guess, s.guessBy, s.amHost, s.hostId, m.alive, m.vote, m.verdict, !!m.mine, m.canGuess, m.partnerIn, m.guessed, RP.stepOf(s), Sound.on,
+    s.players.map(p => [p.id, p.char, p.alive, p.left, p.score]), s.named, s.done, s.res, s.end && s.end.reason, s.history?.length]);
   if (key !== lastKey) {
     const keepFocus = document.activeElement && document.activeElement.id === 'txt';
     const typed = keepFocus ? $('#txt').value : null;
     lastKey = key;
     const phaseKey = s.game + s.phase + (s.stage || '') + (s.rp.scene ? s.rp.scene.i : '');
     if (phaseKey !== lastPhase) { if (lastPhase) s.phase === 'end' ? Sound.press() : s.phase === 'voteResult' ? Sound.reveal() : Sound.paper(); lastPhase = phaseKey; window.scrollTo(0, 0); }
-    $('#main').innerHTML = `<div class="rpv">${RP.phone(s, m)}</div>`;
+    $('#main').innerHTML = `<div class="rpv r-game">${RP.phone(s, m)}</div>`;
     bindRp();
+    RP.bindCovers($('#main'), holdToReveal);
     RP.mount($('#main'));
     if (typed != null && $('#txt')) { $('#txt').value = typed; $('#txt').focus(); }
     if (s.phase === 'end' && confettiFor !== s.game) { confettiFor = s.game; const spyWon = s.end.winner === 'spy'; if (m.isSpy ? spyWon : !spyWon) confetti(); }
@@ -719,41 +810,53 @@ function renderRp() {
   RP.note(s, m, !['rpIntro', 'roles'].includes(s.phase) || !!m.mine);
   const after = s.phase === 'rpScene' && s.stage === 'after' && s.rp.scene.after;
   const turn = (['rpScene', 'rpExtra', 'names'].includes(s.phase) && !after && cur === m.id) || (after && after.by === m.id) || (s.phase === 'guess' && m.canGuess);
-  const tk = turn ? [s.game, s.phase, s.stage, s.idx, s.rp.scene && s.rp.scene.i].join() : '';
+  const tk = turn ? [s.game, s.phase, s.stage, s.idx, s.turnId, s.rp.scene && s.rp.scene.i].join() : '';
   if (tk && tk !== buzzed) { buzzed = tk; buzz([80, 60, 80]); Sound.turn(); }
   Timer.tick();
+  renderChat();
 }
 function renderRpLobby() {
   const s = st, m = me();
   RP.note(s, m, false); $('#overlay').hidden = true;
-  const key = JSON.stringify(['rpLobby', s.code, s.hostId, s.amHost, s.settings, s.maxPlayers, s.players.map(p => [p.id, p.name, p.online, p.sil]), Sound.on]);
-  if (key === lastKey) return;
+  const key = JSON.stringify(['rpLobby', s.code, s.hostId, s.amHost, s.settings, s.maxPlayers, s.notice, s.history?.length, Sound.on]);
+  if (key === lastKey) {
+    if (RP.updateLobby($('#main'), s, m)) bind();
+    return renderChat();
+  }
   lastKey = key; lastPhase = '';
-  $('#main').innerHTML = `<div class="rpv r-lobby">${RP.lobby(s, m, qrSvg(shareLink()))}</div>`;
+  const entering = !$('#main > .r-lobby');
+  $('#main').innerHTML = `<div class="rpv r-lobby${entering ? ' r-enter' : ''}">${RP.lobby(s, m, shareLink())}</div>`;
   bind();
-  $('#main').querySelectorAll('[data-sil]').forEach(b => b.onclick = () => { b.disabled = true; Sound.paper(); api('sil', { sil: +b.dataset.sil }); });
-  $('#main').querySelectorAll('[data-rp="start"]').forEach(b => b.onclick = () => { b.disabled = true; api('start'); });
+  $('#main').querySelectorAll('[data-rp="start"]').forEach(b => b.onclick = () => RP.runAction(b, api, 'start'));
+  bindRpChat($('#main'));
   RP.mount($('#main'));
+  renderChat();
+}
+function bindRpChat(root) {
+  const button = root.querySelector('[data-rp-chat]');
+  if (button) button.onclick = () => setChat(!chatOpen);
 }
 function bindRp() {
   const main = $('#main'), s = st;
+  bindRpChat(main);
+  RP.bindSound(main, () => render());
+  R.bindSettings(main, s, api);
   main.querySelectorAll('[data-rp]').forEach(b => b.onclick = () => {
     const a = b.dataset.rp;
-    if (a === 'dossier') return RP.showDossier(st, me(), leave);
+    if (a === 'dossier') return RP.showDossier(st, me(), leave, holdToReveal, b);
     if (a === 'dossier-step') { RP.nextStep(st); lastKey = ''; Sound.paper(); return render(); }
-    b.disabled = true;
-    if (a === 'next') return api('next', { ph: s.phase, stg: s.stage || '' });
-    if (a === 'done') return api('rpDone', { idx: s.idx });
-    if (a === 'asked') return api('rpAsked', { scene: s.rp.scene.i });
-    api(a);   // ready, skip, start, lobby
+    if (a === 'done') return RP.runTurnAction(b, api, s, 'rpDone');
+    if (['next', 'pause', 'resume', 'plus', 'qback'].includes(a)) return RP.runTurnAction(b, api, s, a);
+    if (a === 'asked') return RP.runAction(b, api, 'rpAsked', { scene: s.rp.scene.i });
+    return RP.runAction(b, api, a);
   });
   main.querySelectorAll('[data-vote]').forEach(b => b.onclick = () => { Sound.stamp(); buzz(25); api('vote', { target: b.dataset.vote }); });
-  main.querySelectorAll('[data-verdict]').forEach(b => b.onclick = () => { Sound.stamp(); b.disabled = true; api('verdict', { yes: b.dataset.verdict === '1' }); });
+  main.querySelectorAll('[data-verdict]').forEach(b => b.onclick = () => { Sound.stamp(); return RP.runAction(b, api, 'verdict', { yes: b.dataset.verdict === '1' }); });
   if ($('#leaveBtn')) $('#leaveBtn').onclick = leave;
   const btn = $('#send'), txt = $('#txt');
   if (btn && txt) {
     const action = { names: 'name', guess: 'guess' }[s.phase];
-    const go = () => { const t = txt.value.trim(); if (t) { btn.disabled = true; api(action, { text: t }); } else txt.focus(); };
+    const go = () => { const t = txt.value.trim(); if (t) RP.runAction(btn, api, action, { text: t }); else txt.focus(); };
     btn.onclick = go; txt.onkeydown = e => { if (e.key === 'Enter') go(); };
   }
 }
@@ -767,10 +870,21 @@ function bind() {
   main.querySelectorAll('[data-pick]').forEach(b => b.onclick = () => { buzz(30); api('pick', { index: +b.dataset.pick }); });
   main.querySelectorAll('[data-kick]').forEach(b => b.onclick = () => api('kick', { target: b.dataset.kick }));
   R.bindSettings(main, st, api);
+  bindHostButtons(main, st, api);
+  main.querySelectorAll('[data-lobby-sil]').forEach(b => b.onclick = async () => {
+    if (b.getAttribute('aria-disabled') === 'true') return;
+    b.setAttribute('aria-disabled', 'true');
+    try {
+      Sound.paper();
+      await api('sil', { sil: +b.dataset.lobbySil });
+    } finally {
+      b.removeAttribute('aria-disabled');
+    }
+  });
   if ($('#soundBtn')) $('#soundBtn').onclick = () => { Sound.toggle(); lastKey = ''; render(); };
   if ($('#soundTest')) $('#soundTest').onclick = () => { Sound.test(); setTimeout(() => toast(Sound.running ? 'Має бути чути. Перевір гучність і беззвучний режим' : 'Браузер заблокував звук — торкнись екрана ще раз'), 150); };
   R.bindZoom(main);
-  if (st.phase === 'roles') holdToReveal(main.querySelector('.dossier'));
+  if (st.phase === 'roles') bindClassicDossier(main.querySelector('.dossier'));
   if ($('#leaveBtn')) $('#leaveBtn').onclick = leave;
   if ($('#homeBtn')) $('#homeBtn').onclick = goHome;
   if ($('#copyBtn')) $('#copyBtn').onclick = () => {
@@ -838,6 +952,12 @@ function renderChat() {
   if (chatOpen && chatSeen !== last) { chatSeen = last; store.set(chatKey(), last); }
   const unread = list.filter(x => x.i > chatSeen && (!m || x.from !== m.id)).length;
   $('#chatBadge').hidden = !unread; $('#chatBadge').textContent = unread > 9 ? '9+' : unread;
+  const rpBadge = $('#rpChatBadge');
+  if (rpBadge) {
+    const text = $('#chatBadge').textContent;
+    if (rpBadge.hidden !== !unread) rpBadge.hidden = !unread;
+    if (rpBadge.textContent !== text) rpBadge.textContent = text;
+  }
   if (chatHeard >= 0 && last > chatHeard && list[list.length - 1].from !== (m && m.id)) { if (!chatOpen) buzz(30); Sound.chat(); }
   chatHeard = last;
   if (chatOpen && last !== chatDrawn) {

@@ -1,7 +1,11 @@
 /* ===== Рольовий режим: зім'ятий червоний папір, справи, поляроїди (макет mockups/roleplay.html) =====
    Усе під body.rp / .rpv і з префіксом r-, щоб не зачепити класичну газету. */
 body.rp{background:#0b0908;color:#ddd}
-body.rp::before,body.rp::after,body.rp .scraps{display:none!important}
+body.rp:not(.reconnecting)::before,body.rp::after,body.rp .scraps{display:none!important}
+body.rp.reconnecting::before{
+  background:#301915;color:#ffe4bc;border:1px solid #bd7965;
+  font:700 14px/1.4 'PT Mono',monospace;letter-spacing:.02em;transform:translateX(-50%)
+}
 body.rp #top,body.rp #hostbar,body.rp #foot{display:none!important}
 body.rp #main{max-width:none;padding:0;margin:0}
 .rpv{--ink:#2a2018;position:relative;min-height:100vh;min-height:100dvh;max-width:480px;margin:0 auto;display:flex;flex-direction:column;gap:14px;
@@ -213,15 +217,324 @@ body.rp.tv{overflow:hidden}
 /* Лобі рольового режиму */
 .r-lobby{padding-top:22px}
 .r-ltabs button:disabled{cursor:default}
-.r-lqr{width:128px;margin:2px auto 8px;background:#fff;padding:6px;box-shadow:0 2px 4px #0004;transform:rotate(-1.5deg)}
-.r-lqr svg{display:block;width:100%;height:auto}
-.r-lrow{display:flex;gap:10px;justify-content:center;margin-top:12px}
-.r-lrow .r-join{padding:9px 12px 7px;font-size:11.5px}
-.r-lhead{display:flex;flex-direction:column;gap:4px;margin-top:6px;font:700 12px 'PT Mono';letter-spacing:.14em;text-transform:uppercase;color:#f3dcbd;text-shadow:0 1px 2px #000}
-.r-lhead span+span{font:italic 600 14.5px 'Lora';letter-spacing:0;text-transform:none;color:#f1cfa8}
+.r-lobby-header{display:flex;align-items:center;gap:12px}
+.rpv .r-lobby-header .r-ltabs{flex:1;width:auto;min-width:0;margin:0}
+.r-lobby-header .r-chat-tab{flex:none;translate:0 -3px}
+.r-lobby .r-lobby-code{margin-top:-7px}
+.r-invite-layout{display:grid;justify-items:center;align-items:center;gap:6px}
+.r-lqr{width:clamp(136px,42vw,162px);max-width:100%}
+.r-lqr svg{display:block;width:100%;height:auto;shape-rendering:crispEdges}
+.r-lqr svg rect{fill:transparent}
+.r-lqr svg path{fill:#21160f}
+.r-invite-copy{min-width:0;text-align:center}
+.r-invite-caption{display:grid;gap:4px;margin:0;color:#372218;font:700 12px/1.4 'PT Mono',monospace}
+.r-invite-caption strong{color:#68231a;letter-spacing:.085em;text-transform:uppercase}
+.r-lrow{display:flex;flex-wrap:wrap;justify-content:center;gap:6px;margin-top:10px}
+.r-lobby .r-lrow .r-ticket{min-height:36px;padding-inline:7px;font-size:10.5px}
+.r-lobby .r-screen-link{min-height:44px;margin-top:14px;text-decoration:none}
+.r-lobby .r-screen-link:focus-visible{outline:2px solid #fbd399;outline-offset:3px}
+.r-invite-alternate.r-link{margin-top:7px;color:#5a2a1a;text-shadow:none}
+@media (min-width:720px){
+  .r-lobby{max-width:570px;padding-top:26px}
+  .r-lobby .r-invite-layout{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+  .r-lobby .r-lqr{width:clamp(168px,14vw,212px)}
+  .r-lobby .r-invite-copy{border-left:1px dashed #704b3590;padding-left:12px}
+  .r-lobby .r-invite-caption{font-size:13px}
+  .r-lobby .r-lrow .r-ticket{min-height:38px;padding-inline:10px;font-size:11px}
+}
+.r-lhead{display:flex;flex-direction:column;text-transform:uppercase;text-shadow:0 1px 2px #000}
 .r-pw{position:relative}
-.r-offl{opacity:.45}
-.r-kick{all:unset;cursor:pointer;position:absolute;top:-6px;right:-4px;z-index:4;width:24px;height:24px;border-radius:50%;background:#141110;color:#fff2e6;font:700 15px/24px 'PT Mono';text-align:center;box-shadow:0 2px 4px #000a}
+.r-offl .r-pola .ph{opacity:.55}
+.r-kick{
+  all:unset;cursor:pointer;position:absolute;top:-14px;right:-12px;z-index:4;width:40px;height:40px;
+  display:grid;place-items:center;color:#fff2e6;font:700 15px/24px 'PT Mono'
+}
+.r-kick::before{content:'';position:absolute;inset:8px;z-index:-1;border-radius:50%;background:#141110;box-shadow:0 2px 4px #000a}
 .r-llinks{display:flex;flex-wrap:wrap;justify-content:center;gap:0 18px}
 .r-llinks .r-link{margin:16px 0 0}
 .r-silbtn{all:unset;cursor:pointer;display:block;margin:12px auto 0;white-space:nowrap;font-size:9.5px!important;font:700 10.5px 'PT Mono';letter-spacing:.12em;text-transform:uppercase;color:#fff2e6;background:#141110;padding:6px 9px 5px;border-radius:2px;box-shadow:0 2px 4px #000a;text-align:center}
+
+/* Рольове лобі та керування на телефоні */
+.r-game{padding-top:14px}
+.r-game>.r-hud{
+  position:static;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 8px;
+  align-items:center;font-size:13px;line-height:1.35;letter-spacing:.04em
+}
+.r-game>.r-hud>.r-hud-title,.r-game>.r-hud>.r-hud-detail{
+  overflow:visible;white-space:normal;overflow-wrap:anywhere
+}
+.r-game>.r-hud>.r-hud-detail{grid-column:1/-1}
+.r-game .r-hud .r-tools{gap:5px}
+.r-clock:empty{display:none}
+.r-tool,.r-game .r-hud button.r-tool{
+  position:relative;display:inline-flex;align-items:center;justify-content:center;
+  padding:4px 7px;min-height:40px;border:1px solid #a5714d;border-radius:2px;
+  background:#17100e;color:#fff2dc;cursor:pointer;font:700 13px 'PT Mono',monospace
+}
+.r-badge{position:absolute;z-index:2;top:-6px;right:-6px;min-width:17px;padding:1px 3px;background:#a3201a;color:#fff6e8;text-align:center;font:700 11px 'PT Mono',monospace}
+.r-game>.r-hud{grid-template-columns:minmax(0,1fr) auto 44px}
+.r-game>.r-hud>.r-hud-detail{grid-column:1/-1;grid-row:2}
+.r-game>.r-hud>.r-chat-tab{grid-column:3;grid-row:1;justify-self:end}
+.r-chat-tab,.r-game .r-hud .r-chat-tab{
+  position:relative;display:grid;place-items:center;width:44px;height:44px;padding:0;border:0;cursor:pointer;
+  background:#d9b988 url(/rp/btn-kraft.webp) center/100% 100% no-repeat;color:#65241b;
+  box-shadow:1px 3px 5px #0009;transform:rotate(-3deg)
+}
+.r-chat-tab svg{width:23px;height:23px;fill:none;stroke:currentColor;stroke-width:1.8}
+.r-chat-tab:active,.r-game .r-hud .r-chat-tab:active{transform:rotate(0deg) translateY(1px)}
+.r-lobby-wall .r-pola{padding-bottom:6px}
+.r-lobby-wall .r-pola .nm{
+  position:static;min-height:2.25em;margin-top:3px;overflow:visible;white-space:normal;overflow-wrap:anywhere;
+  font-size:19px;line-height:1.12
+}
+.r-lobby-wall .r-role{overflow-wrap:anywhere}
+.r-offline{display:block;margin:5px 0;text-align:center;font:700 12px/1.25 'PT Mono',monospace;color:#ffe4be}
+.r-offline{background:#341b13 url(/rp/black-paper.webp) center/170% auto;border:1px solid #a16c4c;padding:4px}
+.r-notice{
+  max-width:100%;padding:8px 12px;border:1px solid #d89d79;background:#201411;
+  color:#ffe8cc;text-align:center;white-space:normal;overflow-wrap:anywhere;font:700 13px/1.45 'PT Mono',monospace
+}
+.r-llinks{gap:6px 12px}
+.r-llinks+.r-llinks,.r-records{margin-top:14px}
+.r-ticket{
+  display:inline-flex;align-items:center;justify-content:center;min-height:38px;padding:5px 10px;cursor:pointer;
+  border:1px solid #53382b;border-radius:2px;background:#1c1512 url(/rp/black-paper.webp) center/170% auto;
+  color:#fff1d7;text-align:center;text-transform:uppercase;font:700 11px/1.3 'PT Mono',monospace;letter-spacing:.04em;
+  box-shadow:1px 3px 5px #0008
+}
+.r-llinks .r-ticket{margin-top:10px}
+.r-ticket-exit{border-color:#ac6243}
+.r-foot>.r-ticket,.r-ov .r-ticket{align-self:center;display:flex;width:max-content;max-width:100%;margin:12px auto}
+.r-ticket.r-silbtn{display:flex;margin:8px auto 0;max-width:100%;white-space:normal;font-size:11px!important}
+.r-ticket[aria-disabled=true],.r-ticket:disabled{opacity:.62;cursor:default}
+.chat-head .chat-title-rp,body.rp .chat-head .chat-title-classic{display:none}
+body.rp .chat-head .chat-title-rp{display:block}
+body.rp .chat{
+  width:min(100%,480px);height:min(73dvh,600px);margin-inline:auto;padding:9px 10px 0;
+  background:#241914 url(/rp/leather.webp) center/cover;color:#2c1a14;border:1px solid #866044;
+  border-bottom:0;border-radius:6px 6px 0 0;box-shadow:0 -12px 46px #080402d9; z-index:70
+}
+body.rp .chat::before{display:none}
+body.rp .chat-head{
+  flex:none;min-height:66px;margin:0 0 5px;padding:7px 9px 7px 16px;border:0;
+  background:#d4ae79 url(/rp/btn-kraft.webp) center/100% 100% no-repeat;color:#4c2119
+}
+body.rp .chat-head b{font:700 19px 'PT Mono',monospace;letter-spacing:.02em}
+body.rp .chat-head small{font-family:'PT Mono',monospace}
+body.rp .chat-head button{min-width:40px;border:1px solid #742e27;color:#742e27;background:#e8cda0}
+body.rp .chat-list{
+  min-height:0;padding:15px 10px;color:#41261c;border:1px solid #715740;
+  background:repeating-linear-gradient(0deg,transparent 0 25px,#5b514f25 25px 26px),#e1d0a9 url(/rp/paper-tex.webp) center/cover
+}
+body.rp .chat-list .msg{max-width:92%;align-items:flex-start}
+body.rp .chat-list .msg .av{border-radius:2px;color:#ffe9d0;background:#38261d;border-color:#683d2c;box-shadow:none;font-family:'PT Mono',monospace}
+body.rp .chat-list .msg .body{
+  background:#f0dcb4 url(/rp/paper-tex.webp) center/cover;border:1px solid #a57d55;
+  border-left:3px solid #795636;color:#301b13;box-shadow:1px 3px 4px #432b2440
+}
+body.rp .chat-list .msg.me .body{border-left-color:#93382c;background-color:#edd0a2}
+body.rp .chat-list .msg .txt{font:15px/1.45 'Lora',Georgia,serif}
+body.rp .chat-list .msg .who{font:700 11px 'PT Mono',monospace;color:#742f23}
+body.rp .chat-form{flex:none;padding:9px 0 calc(9px + env(safe-area-inset-bottom));border:0}
+body.rp .chat-form input{
+  min-width:0;background:#e9d9b7 url(/rp/paper-tex.webp) center/cover;border:1px solid #a47a53;
+  color:#261914;font:16px 'Lora',serif
+}
+body.rp .chat-form .btn{
+  flex:none;width:44px;height:44px;margin:0;padding:0;color:#65241b;border:0;outline:none;
+  background:#dbbf92 url(/rp/btn-kraft.webp) center/100% 100% no-repeat
+}
+body.rp .chat button:focus-visible,.rpv button.r-ticket:focus-visible,.rpv button.r-chat-tab:focus-visible{outline:2px solid #fbd399;outline-offset:2px}
+
+/* Папір під усім вмістом, зокрема під прозорими краями фактури */
+.r-paper-fallback{padding:24px}
+.r-paper-fallback::before{
+  content:"";position:absolute;inset:8px 8px 5px;z-index:0;border-radius:4px;
+  background:linear-gradient(112deg,#d8b77b,#ebd6a8 48%,#d4af76);
+  box-shadow:inset 0 0 13px #70472366;pointer-events:none
+}
+.r-record{
+  min-width:0;margin:12px 0 0;padding:7px 10px 9px;border:1px solid #805d3c;border-radius:2px;
+  background:#d5b684 url(/rp/paper-tex.webp) center/cover;color:#2a2018;overflow-wrap:anywhere;
+  box-shadow:2px 3px 0 #2a1c16,4px 5px 0 #7e3429,4px 7px 10px #08030185
+}
+.r-record summary,.r-record .archive summary{
+  display:flex;align-items:center;justify-content:flex-start;gap:8px;min-height:38px;padding:5px 8px;border:0;cursor:pointer;
+  background:#1b120f url(/rp/black-paper.webp) center/145% auto;color:#fff0d5;text-transform:uppercase;
+  font:700 13px/1.3 'PT Mono',monospace;letter-spacing:.055em
+}
+.r-record summary::before{content:'▸';color:#e0b778}
+.r-record[open]>summary::before,.r-record details[open]>summary::before{content:'▾'}
+.r-record .archive summary span,.r-record .archive summary small{
+  font:inherit;color:inherit;letter-spacing:inherit;min-width:0
+}
+.r-record .archive summary small{margin-left:auto;font-size:10px;letter-spacing:0}
+.r-record .archive summary span::before{content:none}
+.r-record summary:focus-visible{outline:2px solid #68271c;outline-offset:2px}
+.r-record>p{color:#382117;font:15px/1.45 'Lora',serif}
+.r-record h2,.r-tv-final h2{margin:4px 0 10px;font:700 20px 'Lora',serif}
+.r-record .archive,.r-record .scores{border:0;padding:0;background:transparent}
+.r-record .scores .sec-head>span{display:none}
+.r-record .scores .sec-head{justify-content:flex-end;border-color:#80542c}
+.r-record .scores .sec-head:has(>span:only-child){display:none}
+.r-record .srow .nm,.r-record .arch-main b,.r-record .vline b{font:700 15px/1.3 'Lora',serif;overflow-wrap:anywhere}
+.r-record .chron-h{font:700 13px 'PT Mono',monospace;color:#6e291d}
+.r-record .chron{border-top:1px dashed #846549;padding-top:8px;margin-top:8px}
+.r-record .arch-row{min-width:0}
+.r-record .bars{margin:0}
+.r-record .bar .bn{white-space:normal;overflow-wrap:anywhere;font-family:'PT Mono',monospace}
+.r-record .track{background:#c2a47b;border-color:#765539}
+.r-record .track .fill{background:#4e251a url(/rp/red-paper.webp) center/cover}
+.r-pace{display:flex;flex-wrap:wrap;gap:7px;margin-top:9px}
+.r-pace .r-ticket[aria-pressed=true]{background:#8b3226 url(/rp/red-paper.webp) center/cover;color:#fff3dd;border-color:#572019}
+
+/* Приватні картки з тією самою дією утримання, що й у Класиці */
+.r-private{position:relative;min-width:0}
+.r-cover{
+  position:absolute;inset:0;z-index:4;display:grid;justify-items:center;align-content:start;gap:12px;padding:26px 12px;
+  border:2px solid #592d24;border-radius:3px;background:#eddab0 url(/rp/paper-tex.webp) center/cover;color:#421f19;cursor:pointer;
+  font:700 15px 'PT Mono',monospace;touch-action:none;user-select:none
+}
+.r-cover strong{padding:4px 8px;border:2px solid #802c24;color:#802c24;text-transform:uppercase}
+.r-private.open>.r-cover{opacity:0}
+.r-private .r-secret{display:grid;min-height:104px;visibility:hidden;opacity:0;pointer-events:none}
+.r-private .r-secret .r-card{visibility:inherit}
+.r-private.open .r-secret{visibility:visible;opacity:1}
+.rpv button:focus-visible,#rpNote .nt:focus-visible,.r-tv-scroll:focus-visible{
+  outline:2px solid #ffcf94;outline-offset:2px
+}
+
+/* На ТВ прокручується вміст сцени, дії лишаються під ним. */
+.r-tv-page{position:absolute;inset:20px 40px;display:flex;flex-direction:column;gap:10px}
+.rpv.tv .r-tv-page>.r-hud{position:static;overflow:visible;flex:none}
+.r-tv-page>.r-ltabs{width:360px;margin:0}
+.r-tv-scroll{flex:1;min-height:0;overflow:auto;scrollbar-color:#b48159 #291612;padding:9px 12px}
+.r-tv-scroll>.r-ransom,.r-tv-scroll>.r-notice{margin-bottom:14px}
+.r-tv-columns{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:20px;align-items:start}
+.r-tv-columns>div{min-width:0}
+.rpv.tv .r-tv-page .r-wall{position:relative;inset:auto;gap:18px 12px}
+.rpv.tv .r-tv-page .r-lobby-wall .nm{font-size:20px}
+.rpv.tv .r-tv-page .r-lobby-wall .r-pola .ph{height:var(--h)}
+.r-tv-footer{flex:none;display:flex;align-items:center;justify-content:flex-end;gap:14px;padding:3px 12px}
+.r-tv-footer .r-btnw{width:280px}
+.r-tv-footer .r-llinks{margin-right:auto}
+.r-tv-footer .r-link{margin:0}
+
+/* Керування ходом справи */
+.r-timer-controls{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.r-timer-controls .r-timer-button{
+  min-height:42px;padding:5px 11px;border:1px solid #a16e4a;background:#dcc09b url(/rp/btn-kraft.webp) center/100% 100%;
+  color:#39231a;font-size:12px;letter-spacing:.05em
+}
+.r-timer-button:is([data-rp="resume"],[data-host="resume"]){border-color:#7a3020;color:#741c11;background-color:#e2b98a}
+.r-paused-label{
+  display:inline-block;padding:3px 6px;border:1px solid #ce9970;border-radius:1px;
+  background:#652920;color:#fff0d2;font:700 11px/1.2 'PT Mono',monospace;text-transform:uppercase;white-space:nowrap
+}
+.r-hud-detail .r-paused-label{margin-left:8px}
+.r-tv-footer>.r-timer-controls{margin-right:auto}
+.r-timer-dock{position:absolute;left:52px;bottom:30px;z-index:40}
+.r-tv-extra,.r-tv-final{padding-top:10px}
+.r-tv-extra .r-who{font-size:32px;overflow-wrap:anywhere}
+.r-tv-tally{grid-template-columns:minmax(0,2fr) minmax(0,1fr)}
+.r-tv-final .r-ransom{margin-bottom:10px}
+.r-tv-final .r-wall{max-width:280px}
+.r-tv-final .r-records{margin-top:20px}
+[data-wait]:disabled{opacity:.6;cursor:default}
+
+/* Лобі справи: штампи, друковані ярлики й підписи на фото */
+:is(.r-lobby,.r-tv-lobby-view) .r-lhead{gap:7px;margin-block:12px 4px}
+:is(.r-lobby,.r-tv-lobby-view) .r-lhead h2{
+  display:flex;align-items:center;gap:9px;flex-wrap:wrap;color:#ffeed2;
+  font:700 18px/1.25 'PT Mono',monospace;letter-spacing:.085em
+}
+.r-lhead [data-r-lobby-count]{
+  display:inline-block;padding:3px 7px;border:1px solid #ebaa80;border-radius:1px;transform:rotate(-2deg);
+  color:#ffe9c9;background:#682b22;font:700 14px/1.1 'PT Mono',monospace;letter-spacing:.03em
+}
+:is(.r-lobby,.r-tv-lobby-view) .r-lhead>span{color:#efcfaa;font:700 13px/1.4 'PT Mono',monospace;letter-spacing:.025em}
+.r-lhead [data-r-lobby-online]{color:#ffedc9}
+.r-lobby-wall .r-pola .nm{color:#29304d;font-size:21px;line-height:1.13;overflow-wrap:break-word}
+.r-lobby-badges{display:flex;justify-content:center;flex-wrap:wrap;gap:5px;margin-top:8px}
+.r-lobby-badges>span{
+  padding:3px 6px;border:1px solid #b47454;border-radius:1px;background:#2a1915;color:#ffdfac;
+  font:700 10px/1.2 'PT Mono',monospace;letter-spacing:.09em;text-transform:uppercase
+}
+.r-lobby .r-case-label .r-dymo,.r-tv-lobby-invite .r-dymo{letter-spacing:.19em;padding-inline:12px}
+:is(.r-lobby,.r-tv-lobby-view) .r-record summary{font-size:14px;letter-spacing:.085em}
+.r-pace-current{margin-left:auto;color:#f4ce9f;font:700 11px/1.25 'PT Mono',monospace;letter-spacing:.045em}
+:is(.r-lobby,.r-tv-lobby-view) .r-ticket{font-size:12px;letter-spacing:.075em}
+.r-tv-lobby-invite .r-lobby-qr{max-width:348px;margin:9px auto 0}
+.r-tv-lobby-invite .r-lqr{width:158px}
+.r-tv-lobby-invite .r-lobby-qr:has(.r-invite-alternate){max-width:none}
+.r-tv-lobby-invite .r-invite-layout:has(.r-invite-alternate){grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.r-tv-lobby-invite .r-record{margin-top:9px}
+.r-lobby-start{margin-top:16px}
+.r-lobby .r-lobby-wall:has(> :nth-child(7):last-child){grid-template-columns:repeat(4,minmax(0,1fr))}
+.r-lobby .r-lobby-wall:has(> :nth-child(7):last-child)>*{grid-column:span 2}
+.r-lobby .r-lobby-wall>:nth-child(7):last-child{grid-column:2/span 2}
+.r-tv-lobby-view .r-lobby-wall:has(> :nth-child(7):last-child){grid-template-columns:repeat(8,minmax(0,1fr))}
+.r-tv-lobby-view .r-lobby-wall:has(> :nth-child(7):last-child)>*{grid-column:span 2}
+.r-tv-lobby-view .r-lobby-wall:has(> :nth-child(7):last-child)>:nth-child(5){grid-column:2/span 2}
+
+/* Черга імен: картки справи з номером і рукописним ім'ям персонажа */
+.r-name-queue{display:grid;gap:7px;margin:0;padding:0;list-style:none}
+.r-name-row{
+  display:grid;grid-template-columns:30px minmax(0,1fr);align-items:center;gap:10px;padding:7px 10px;
+  background:linear-gradient(120deg,#ead6b2,#e0c49a);color:#332016;border-left:3px solid #9e7855;
+  box-shadow:0 2px 5px #0006;overflow-wrap:anywhere
+}
+.r-name-row[aria-current]{border-left-color:#a2261c;outline:1px solid #e9b87e;background:#f0d4a8}
+.r-name-number{background:#37241e;color:#f5ddbb;text-align:center;padding:5px 2px;font:700 12px 'PT Mono',monospace}
+.r-name-row[aria-current] .r-name-number{background:#8c271a;color:#fff1d8}
+.r-name-meta{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 8px}
+.r-name-player{font:700 14px/1.2 'PT Mono',monospace}
+.r-name-role,.r-name-self{font:700 10px/1.25 'PT Mono',monospace;letter-spacing:.05em;text-transform:uppercase}
+.r-name-role{color:#594432}
+.r-name-self{background:#46352b;color:#fff1d8;padding:1px 3px}
+.r-name-status{display:block;margin-top:2px;color:#534234;font:700 12px/1.2 'PT Mono',monospace}
+.r-name-row[aria-current] .r-name-status{color:#772217;text-transform:uppercase;letter-spacing:.08em}
+.r-name-row.named .r-name-status{color:#242d4f;font:700 22px/1.02 'Caveat',cursive}
+.r-tv-page .r-name-queue{max-width:1000px;margin:22px auto 0;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 16px}
+.r-tv-page .r-name-row{min-height:56px}
+.r-tv-page .r-name-player{font-size:17px}
+.r-tv-page .r-name-status{font-size:14px}
+.r-tv-page .r-name-row.named .r-name-status{font-size:24px}
+
+.r-tv-scraps{display:none;position:absolute;inset:0;overflow:hidden;pointer-events:none}
+@media (prefers-reduced-motion:no-preference){
+  .r-tv-scraps{display:block}
+  .r-tv-scraps i{
+    position:absolute;top:-18px;left:var(--x);width:var(--size);height:calc(var(--size) * 1.35);
+    background:#b99766;clip-path:polygon(0 4%,95% 0,83% 56%,100% 92%,8% 100%,14% 66%);
+    animation:r-case-scrap-fall var(--duration) linear var(--delay) both
+  }
+  .r-tv-scraps i:nth-child(odd){left:auto;right:var(--x)}
+  .r-tv-scraps i:nth-child(3n+2){background:#8b3028}
+  .r-tv-scraps i:nth-child(3n+3){background:#2c2525}
+  @keyframes r-case-scrap-fall{
+    0%{opacity:0;transform:translateY(0) rotate(-12deg)}
+    18%,75%{opacity:.8}
+    100%{opacity:0;transform:translate(var(--drift),740px) rotate(170deg)}
+  }
+  .r-home,.r-lobby.r-enter,.r-tv-lobby-view.r-enter .r-tv-page{animation:slap .5s var(--ease) both;transform-origin:50% 0}
+  .r-lobby-wall .r-arrival .r-pola{animation:r-pin-photo .42s ease-out var(--arrival,0ms) both}
+  .r-lobby-wall .r-arrival .r-pin{animation:r-seat-pin .28s ease-out calc(var(--arrival,0ms) + 85ms) both}
+  .r-lobby-wall .r-arrival .r-lobby-badges>span{animation:r-lobby-badge .65s ease-out 220ms both}
+  .r-lobby-code{animation:r-open-invite .34s ease-out both}
+  .r-lobby-qr{animation:r-open-invite .42s ease-out 70ms both}
+  :is(.r-lobby,.r-tv-lobby-view) [data-lobby-eligible]:not(:disabled)>span{animation:r-start-stamp .36s ease-out 80ms both}
+  :is(.r-lobby,.r-tv-lobby-view) .r-lobby-setting[open]>:not(summary),
+  :is(.r-lobby,.r-tv-lobby-view) .r-record-archive details[open]>:not(summary){animation:r-unfold .24s ease-out both}
+
+  @keyframes r-pin-photo{
+    from{opacity:0;transform:translateY(-9px) rotate(calc(var(--r,0deg) - 3deg))}
+    75%{opacity:1;transform:translateY(1px) rotate(calc(var(--r,0deg) + .5deg))}
+    to{opacity:1;transform:rotate(var(--r,0deg))}
+  }
+  @keyframes r-seat-pin{from{opacity:0;transform:translateY(-5px) scale(1.09)}to{opacity:1;transform:none}}
+  @keyframes r-lobby-badge{from{box-shadow:0 0 8px #e3a96c66}to{box-shadow:0 0 0 transparent}}
+  @keyframes r-open-invite{from{opacity:0;transform:translateY(-5px)}to{opacity:1;transform:none}}
+  @keyframes r-start-stamp{from{opacity:.5;scale:1.07}70%{opacity:1;scale:.99}to{opacity:1;scale:1}}
+  @keyframes r-unfold{from{opacity:0;transform:translateY(-3px)}to{opacity:1;transform:none}}
+}

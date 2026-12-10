@@ -35,6 +35,11 @@ const Seen = {
     try { if (navigator.storage && navigator.storage.persist && !/firefox/i.test(navigator.userAgent)) navigator.storage.persist(); } catch (e) {}
   },
 };
+function normalizeRoomCode(value) {
+  return (value || '').toUpperCase()
+    .replace(/[АВЕКМНОРСТХІ]/g, c => 'ABEKMHOPCTXI'['АВЕКМНОРСТХІ'.indexOf(c)])
+    .replace(/[^A-Z]/g, '').slice(0, 4);
+}
 const isLocalHost =/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
 const API = isLocalHost ? '' : 'https://shpyhun-game.onrender.com';
 
@@ -93,6 +98,28 @@ function av(p, cls = '') {
   return `<span class="av ${cls}" style="--h:${hueOf(n)}">${esc(initial(p))}</span>`;
 }
 
+// У Рольовому лобі хеш порожнього game дорівнює 7.
+const lobbySilhouette = (p, index) => p.sil || ((index + 7) % 6) + 1;
+function syncLobbySilhouettes(root, players) {
+  const silhouettes = new Map(players.map((p, i) => [p.id, lobbySilhouette(p, i)]));
+  root.querySelectorAll('[data-lobby-player]').forEach(card => {
+    const sil = silhouettes.get(card.dataset.lobbyPlayer);
+    if (!sil) return;
+    const image = card.querySelector('.lobby-portrait img');
+    if (image) {
+      const src = `/rp/sil-${sil}.webp`;
+      if (image.getAttribute('src') !== src) image.src = src;
+    } else {
+      const portrait = card.querySelector('.r-pola .ph');
+      const current = portrait && [...portrait.classList].find(c => /^s[1-6]$/.test(c));
+      if (current && current !== `s${sil}`) portrait.classList.replace(current, `s${sil}`);
+    }
+    const button = card.querySelector('[data-lobby-sil]');
+    if (button) button.dataset.lobbySil = sil % 6 + 1;
+  });
+}
+const lobbyPortrait = sil => `<span class="lobby-portrait" aria-hidden="true"><img src="/rp/sil-${sil}.webp" alt=""></span>`;
+
 // ---------- зв'язок із сервером: SSE, а якщо проксі його гальмує — опитування ----------
 function Live({ room, token = '', key = '', onState, onNoRoom }) {
   let es = null, poll = null, lastAct = 0, got = false, startedAt = Date.now(), dead = false, restoring = false, tries = 0;
@@ -147,15 +174,42 @@ async function postApi(body) {
   } catch (e) { return { error: "Немає зв'язку з сервером. Перевір інтернет." }; }
 }
 
+// Сервер може проігнорувати «Далі», не змінивши екрана.
+async function runButtonAction(button, send, action, extra) {
+  if (button.disabled) return;
+  button.disabled = true;
+  const started = Date.now();
+  try {
+    const result = await send(action, extra);
+    if (result && !result.error) {
+      const cooldown = action === 'next' ? 900 : 700;
+      await new Promise(resolve => setTimeout(resolve, Math.max(0, cooldown - (Date.now() - started))));
+    }
+  } finally {
+    button.disabled = false;
+  }
+}
+function bindHostButtons(root, state, send) {
+  root.querySelectorAll('[data-host]').forEach(button => {
+    const action = button.dataset.host;
+    const extra = action === 'next' ? { ph: state.phase, stg: state.stage || '' } : {};
+    button.onclick = () => runButtonAction(button, send, action, extra);
+  });
+}
+
 // ---------- таймер-кільце ----------
 const Timer = (() => {
-  let total = 0, lastEnds = 0, off = 0, ends = 0, lastSec = -1, upDone = false;
+  let total = 0, lastEnds = 0, off = 0, ends = 0, lastSec = -1, upDone = false, pausedLeft = null;
   function set(st) {
     off = st.now - Date.now();
+    pausedLeft = st.paused ? (st.pausedLeft || 0) * 1000 : null;
     // фаза змінилась, коли старий таймер майже добіг кінця — значить, час вийшов
-    if (st.endsAt !== lastEnds) { if (lastSec >= 0 && lastSec <= 1 && !upDone) Sound.timeUp(); upDone = false; lastEnds = st.endsAt; lastSec = -1; ends = st.endsAt; total = st.endsAt ? Math.max(1, st.endsAt - st.now) : 0; }
+    if (st.endsAt !== lastEnds) { if (!st.paused && lastSec >= 0 && lastSec <= 1 && !upDone) Sound.timeUp(); upDone = false; lastEnds = st.endsAt; lastSec = -1; ends = st.endsAt; total = st.endsAt ? Math.max(1, st.endsAt - st.now) : 0; }
   }
-  function left() { return ends ? Math.max(0, ends - Date.now() - off) : null; }
+  function left({ showPaused = false } = {}) {
+    if (showPaused && pausedLeft != null) return pausedLeft;
+    return ends ? Math.max(0, ends - Date.now() - off) : null;
+  }
   function html() { return `<div class="ring" id="ring" role="timer" hidden><svg viewBox="0 0 46 46"><circle class="bg" cx="23" cy="23" r="20"/><circle class="fg" cx="23" cy="23" r="20" stroke-dasharray="125.66" stroke-dashoffset="0"/></svg><span></span><small>час</small></div>`; }
   function tick() {
     const el = $('#ring'); if (!el) return;
@@ -177,8 +231,13 @@ const Timer = (() => {
 })();
 
 // ---------- QR ----------
-function qrSvg(text) {
-  try { const q = qrcode(0, 'M'); q.addData(text); q.make(); return q.createSvgTag({ cellSize: 6, margin: 16, scalable: true }); } catch (e) { return ''; }
+function qrSvg(text, { margin = 16, title } = {}) {
+  try {
+    const q = qrcode(0, 'M');
+    q.addData(text);
+    q.make();
+    return q.createSvgTag({ cellSize: 6, margin, title, scalable: true });
+  } catch (e) { return ''; }
 }
 
 const REASON = {
@@ -309,11 +368,13 @@ const R = {
   order(st) {
     return `<div class="order">${st.order.map((id, i) => `<span class="${i === st.idx ? 'cur' : i < st.idx ? 'past' : ''}">${esc(dn(R.P(st, id)))}</span>`).join('')}</div>`;
   },
-  bars(st) {
+  bars(st, { hideZero = false } = {}) {
     const r = st.res || { counts: {} };
     const max = Math.max(1, ...Object.values(r.counts));
     const outs = r.outs || [];
-    return `<div class="bars">${st.players.filter(p => p.alive || outs.includes(p.id)).map(p => {
+    const players = st.players.filter(p => (p.alive || outs.includes(p.id)) && (!hideZero || r.counts[p.id] > 0));
+    if (hideZero && !players.length) return '';
+    return `<div class="bars">${players.map(p => {
       const c = r.counts[p.id] || 0;
       return `<div class="bar ${outs.includes(p.id) ? 'out' : ''}">${av(p)}<div class="bcol"><span class="bn">${esc(dn(p))}</span><div class="track"><div class="fill" style="--w:${c / max * 100}%"></div></div></div><b>${c}</b></div>`;
     }).join('')}</div>`;
@@ -333,27 +394,38 @@ const R = {
     return `<div class="dots">${ids.map(id => { const p = R.P(st, id); return `<span title="${esc(dn(p))}">${av(p, done.has(id) ? 'on' : '')}</span>`; }).join('')}</div>`;
   },
   // налаштування ведучого в лобі (іншим — лише показ)
-  settings(st) {
+  settings(st, grouped = false) {
     const s = st.settings, ed = st.amHost;
     const chip = (k, label) => `<button class="opt-chip tgl ${s[k] !== false ? 'on' : ''}" ${ed ? `data-set="${k}"` : 'disabled'} aria-pressed="${s[k] !== false}">${label}</button>`;
     const pick = (attr, cur, opts) => opts.map(([v, l]) => `<button class="opt-chip ${cur === v ? 'on' : ''}" ${ed ? `data-${attr}="${v}"` : 'disabled'} aria-pressed="${cur === v}">${l}</button>`).join('');
     const times = st.times || {}, own = s.times || {};
     const n = st.players.length, rounds = s.rounds == null ? 2 : s.rounds;
-    return `<div class="settings">
-      <div class="sec-head"><span>Рубрики номера</span>${ed ? '<small>тисни, щоб увімкнути чи вимкнути</small>' : ''}</div>
-      <div class="chips">${Object.entries(ROUND_NAME).map(([k, l]) => chip(k, l)).join('')}</div>
-      <div class="sec-head"><span>Рубрик за партію</span></div>
-      <div class="chips">${pick('rounds', rounds, [[0, 'Жодної'], [1, 'Одна'], [2, 'Дві'], [3, 'Три']])}</div>
-      <p class="fine">${rounds === 0 ? 'Лише імена, допит і голосування.' : rounds === 1 ? 'Одна рубрика — перед голосуванням.' : `Перша — після імен, ${rounds === 2 ? 'друга' : 'решта'} — перед голосуванням.`} Рубрики обираються випадково з увімкнених.</p>
-      <div class="sec-head"><span>Шпигунів</span><small>зараз: ${st.spies || 1}</small></div>
-      <div class="chips">${pick('spies', s.spies || 0, [[0, 'Авто'], [1, 'Один'], [2, 'Два'], [3, 'Три']])}</div>
-      <p class="fine">Авто: один, від 7 гравців — два, від 9 — три. Шпигунів завжди менше, ніж мирних${n ? `: зараз можна до ${Math.max(1, Math.floor((n - 1) / 2))}` : ''}.</p>
-      <div class="sec-head"><span>Як граємо</span></div>
-      <div class="chips">${pick('remote', s.remote ? 1 : 0, [[0, 'Поруч — уголос'], [1, 'На відстані — текстом']])}</div>
-      ${s.remote ? '<p class="fine">Питання, відповіді й пояснення до предметів пишуться в грі, а для розмов є чат. Голос — за бажанням у Discord чи Telegram.</p>' : ''}
-      <div class="sec-head"><span>Темп</span><small>скидає ручний час</small></div>
-      <div class="chips">${pick('pace', Object.keys(own).length ? -1 : s.pace, [[0.67, 'Швидко'], [1, 'Звичайно'], [1.5, 'Повільно']])}</div>
-      <details class="times" ${Object.keys(own).length ? 'open' : ''}><summary><span>Час на кожен етап</span><small>${Object.keys(own).length ? 'налаштовано вручну' : 'за темпом'}</small></summary>
+    const roundCounts = [[0, 'Жодної'], [1, 'Одна'], [2, 'Дві'], [3, 'Три']];
+    const spyCounts = [[0, 'Авто'], [1, 'Один'], [2, 'Два'], [3, 'Три']];
+    const formats = [[0, 'Поруч — уголос'], [1, 'На відстані — текстом']];
+    const paces = [[0.67, 'Швидко'], [1, 'Звичайно'], [1.5, 'Повільно']];
+    const groups = Object.entries(ROUND_NAME), enabled = groups.filter(([k]) => s[k] !== false).length;
+    const spies = s.spies || 0, remote = s.remote ? 1 : 0, manual = Object.keys(own).length > 0;
+    const label = (options, value) => (options.find(([v]) => v === value) || [])[1] || '';
+    const group = (title, value, content, hint = '') => grouped
+      ? `<details class="setting-group"><summary><span>${title}</span><small>${value}</small></summary><div class="setting-body">${content}</div></details>`
+      : `<div class="sec-head"><span>${title}</span>${hint ? `<small>${hint}</small>` : ''}</div>${content}`;
+    return `<div class="settings${grouped ? ' lobby-settings' : ''}">
+      ${group('Рубрики номера', `${enabled} / ${groups.length} увімкнено`,
+        `<div class="chips">${groups.map(([k, l]) => chip(k, l)).join('')}</div>`, ed ? 'тисни, щоб увімкнути чи вимкнути' : '')}
+      ${group('Рубрик за партію', label(roundCounts, rounds),
+        `<div class="chips">${pick('rounds', rounds, roundCounts)}</div>
+        <p class="fine">${rounds === 0 ? 'Лише імена, допит і голосування.' : rounds === 1 ? 'Одна рубрика — перед голосуванням.' : `Перша — після імен, ${rounds === 2 ? 'друга' : 'решта'} — перед голосуванням.`} Рубрики обираються випадково з увімкнених.</p>`)}
+      ${group('Шпигунів', spies ? `${label(spyCounts, spies)} · зараз ${st.spies || 1}` : `Авто · ${st.spies || 1}`,
+        `<div class="chips">${pick('spies', spies, spyCounts)}</div>
+        <p class="fine">Авто: один, від 7 гравців — два, від 9 — три. Шпигунів завжди менше, ніж мирних${n ? `: зараз можна до ${Math.max(1, Math.floor((n - 1) / 2))}` : ''}.</p>`, `зараз: ${st.spies || 1}`)}
+      ${group('Як граємо', label(formats, remote),
+        `<div class="chips">${pick('remote', remote, formats)}</div>
+        ${s.remote ? '<p class="fine">Питання, відповіді й пояснення до предметів пишуться в грі, а для розмов є чат. Голос — за бажанням у Discord чи Telegram.</p>' : ''}`)}
+      ${group('Темп', manual ? 'Вручну' : label(paces, s.pace),
+        `<div class="chips">${pick('pace', manual ? -1 : s.pace, paces)}</div>
+        ${grouped && manual ? '<p class="fine">Вибір темпу скине ручний час.</p>' : ''}`, 'скидає ручний час')}
+      <details class="times"><summary><span>Час на кожен етап</span><small>${manual ? 'налаштовано вручну' : 'за темпом'}</small></summary>
         <div class="tlist">${TIME_NAME.map(([k, l]) => `<div class="trow ${own[k] ? 'own' : ''}"><span>${l}</span>
           ${ed ? `<button class="tstep" data-time="${k}" data-d="-1" aria-label="Менше: ${l}">−</button>` : ''}<b>${fmtSec(times[k] || 0)}</b>${ed ? `<button class="tstep" data-time="${k}" data-d="1" aria-label="Більше: ${l}">+</button>` : ''}</div>`).join('')}</div>
       </details></div>`;
@@ -410,15 +482,15 @@ const R = {
           `<div class="vline"><b class="${e.spyIds.includes(t) ? 'hit' : ''}">${who(t)}</b><span class="vn">${vs.length}</span><span class="vby">${vs.map(who).join(', ')}</span></div>`).join('')}</div>
         <div class="vout">${(r.outs || []).length ? (r.outs.length > 1 ? 'Вибули: ' : 'Вибув: ') + r.outs.map(o => `<b>${who(o)}</b>${e.spyIds.includes(o) ? ' — <span class="hit">шпигун</span>' : ' — мирний'}`).join('; ') : 'Нікого не вигнали'}</div></div>`).join('')}</div>`;
   },
-  history(st, meName) {
+  history(st, title = 'Архів номерів') {
     const h = st.history || [];
-    if (!h.length) return `<details class="archive"><summary><span>Архів номерів · 0</span><small>порожньо</small></summary><p class="muted center" style="padding:10px">Тут з'являться завершені партії цієї кімнати: локація, хто був шпигуном і чим усе скінчилося.</p></details>`;
+    if (!h.length) return `<details class="archive"><summary><span>${esc(title)} · 0</span><small>порожньо</small></summary><p class="muted center" style="padding:10px">Тут з'являться завершені партії цієї кімнати: локація, хто був шпигуном і чим усе скінчилося.</p></details>`;
     // статистика перемог: загалом і за кількістю гравців (за останні ${h.length} партій)
     const spyW = h.filter(g => g.winner === 'spy').length, pct = (a, b) => (b ? Math.round(a / b * 100) : 0);
     const buckets = [[3, 4], [5, 6], [7, 8], [9, 12]].map(([a, b]) => { const g = h.filter(x => x.players >= a && x.players <= b); return { a, b, n: g.length, spy: g.filter(x => x.winner === 'spy').length }; }).filter(x => x.n);
     const stats = `<div class="arch-stats"><div class="as-bar"><span class="as-town" style="flex:${h.length - spyW || .001}">мирні ${pct(h.length - spyW, h.length)}%</span><span class="as-spy" style="flex:${spyW || .001}">шпигуни ${pct(spyW, h.length)}%</span></div>
       <div class="as-rows">${buckets.map(x => `<span><b>${x.a}–${x.b} гр.</b> мирні ${x.n - x.spy} · шпигуни ${x.spy}</span>`).join('')}</div></div>`;
-    return `<details class="archive"><summary><span>Архів номерів · ${h.length}</span><small>мирні ${h.length - spyW} : ${spyW} шпигуни</small></summary>
+    return `<details class="archive"><summary><span>${esc(title)} · ${h.length}</span><small>мирні ${h.length - spyW} : ${spyW} шпигуни</small></summary>
       ${stats}<div class="arch-list">${h.map((g, i) => `<div class="arch-row ${g.winner === 'spy' ? 'spy' : ''}" style="--i:${i}">
         <span class="arch-n">№ ${g.n}</span>
         <span class="arch-main"><b>${esc(g.loc)}</b><small>${esc(g.theme)} · ${g.players} гравців</small></span>

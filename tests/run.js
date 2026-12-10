@@ -1,10 +1,10 @@
 // Запуск усіх тестів: node tests/run.js  (або npm test). Сервер піднімається сам на порту 3999.
-// restore.js сам керує сервером, тому йде без попередньо запущеного.
+// Тести в alone самі керують сервером.
 const { spawn, spawnSync } = require('child_process');
 const path = require('path'), root = path.join(__dirname, '..');
 const wait = ms => new Promise(r => setTimeout(r, ms));
 const env = { ...process.env, PORT: '3999' };
-const withServer = ['three-spies', 'controls', 'doubletap', 'flow', 'leave', 'rounds', 'two-spies', 'no-repeat', 'settings', 'redirect', 'memory', 'roleplay', 'roleplay-multi'], alone = ['restore'];
+const withServer = ['three-spies', 'controls', 'doubletap', 'flow', 'leave', 'rounds', 'two-spies', 'no-repeat', 'settings', 'redirect', 'memory', 'roleplay', 'roleplay-multi'], alone = ['restore', 'roleplay-controls'];
 let bad = 0;
 function run(name) {
   const r = spawnSync('node', [path.join(__dirname, name + '.js')], { cwd: root, env, encoding: 'utf8', timeout: 280000 });

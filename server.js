@@ -203,15 +203,22 @@ function createRoom(code) {
     const order = sc.scenes[i].speakers.map(pidOf).filter(Boolean);
     if (!order.length) return rpScene(i + 1);
     S.phase = 'rpScene'; S.scene = i; S.order = order; S.idx = 0; S.stage = 'talk'; S.asker = null; S.afterAt = 0;
-    setTimer(rpTalkT(), rpAdvance);
+    startRpTurn();
   }
   const rpTalkT = () => T(S.order.length > 1 ? 'rpGroupTalk' : 'rpTalk');
+  const rpSpeaking = () => S.phase === 'rpExtra' || (S.phase === 'rpScene' && S.stage === 'talk');
+  // Старі клієнти завершують хід за idx. «Назад» завжди вимагає turnId.
+  const matchesRpTurn = id => id == null || (rpSpeaking() && id === S.turnId);
+  function startRpTurn() {
+    S.turnId = rid();
+    setTimer(S.phase === 'rpExtra' ? T('rpExtra') : rpTalkT(), rpAdvance);
+  }
   const RP_AFTER_LOCK = 5000;   // уточнення не можна проскочити випадково: кнопка оживає за 5 с
   function rpAdvance() {
-    if (S.phase === 'rpExtra') { S.idx++; return S.idx >= S.order.length ? rpDiscuss() : setTimer(T('rpExtra'), rpAdvance); }
+    if (S.phase === 'rpExtra') { S.idx++; return S.idx >= S.order.length ? rpDiscuss() : startRpTurn(); }
     if (S.stage === 'talk') {
       S.idx++;
-      if (S.idx < S.order.length) return setTimer(rpTalkT(), rpAdvance);
+      if (S.idx < S.order.length) return startRpTurn();
       const a = rpSc().scenes[S.scene].after;
       if (a) { S.stage = 'after'; S.asker = a.by ? pidOf(a.by) : null; S.afterAt = Date.now(); return setTimer(T('rpAfter'), rpAdvance); }
     }
@@ -223,7 +230,7 @@ function createRoom(code) {
   function rpExtra() {
     S.phase = 'rpExtra'; S.stage = '';
     S.order = rpSc().roles.map(pidOf).filter(id => id && byId(id).alive); S.idx = 0;
-    setTimer(T('rpExtra'), rpAdvance);
+    startRpTurn();
   }
 
   // імена по колу: кожен бачить імена тих, хто вже назвався
@@ -501,8 +508,11 @@ function createRoom(code) {
       const i = S.order.indexOf(id);
       if (i >= 0) {
         S.order.splice(i, 1);
-        if (i < S.idx) S.idx--;
-        else if (i === S.idx && (S.phase === 'rpExtra' || S.stage === 'talk')) { S.idx--; rpAdvance(); }
+        if (i === S.idx && rpSpeaking()) { S.idx--; rpAdvance(); }
+        else {
+          if (i < S.idx) S.idx--;
+          if (rpSpeaking()) S.turnId = rid();
+        }
       }
     }
     if (S.phase === 'rpScene' && S.asker === id) S.asker = null;
@@ -599,7 +609,7 @@ function createRoom(code) {
         return {};
       // рольовий: мовець закінчив розповідь; той, хто ставив уточнення, поставив питання
       case 'rpDone':
-        if (((S.phase === 'rpScene' && S.stage === 'talk') || S.phase === 'rpExtra') && S.order[S.idx] === id && (b.idx == null || b.idx === S.idx)) rpAdvance();
+        if (rpSpeaking() && S.order[S.idx] === id && (b.idx == null || b.idx === S.idx) && matchesRpTurn(b.turnId)) rpAdvance();
         return {};
       case 'rpAsked':
         if (S.phase === 'rpScene' && S.stage === 'after' && p && (S.asker ? S.asker === id : p.alive) && Date.now() - S.afterAt >= RP_AFTER_LOCK && (b.scene == null || b.scene === S.scene)) rpAdvance();
@@ -723,7 +733,14 @@ function createRoom(code) {
       case 'pause': case 'resume': case 'plus': case 'qback': case 'qrepeat': {
         if (!isHost) return { error: 'Це може лише ведучий' };
         const ph = S.phase, a = b.action;
-        if (!(ph === 'questions' || (ph === 'items' && (a === 'pause' || a === 'resume' || a === 'plus')))) return {};
+        if (a === 'qback' && ph !== 'questions') {
+          if (!rpSpeaking() || S.idx <= 0 || !b.turnId || b.turnId !== S.turnId) return {};
+          S.idx--;
+          startRpTurn();
+          return {};
+        }
+        if (ph !== 'questions' && (a === 'qrepeat' || !['items', 'rpScene', 'rpExtra', 'rpDiscuss'].includes(ph))) return {};
+        if (!matchesRpTurn(b.turnId)) return {};
         if (a === 'pause') {
           if (S.paused || !S.endsAt) return {};
           S.pausedLeft = Math.max(1, Math.ceil((S.endsAt - Date.now()) / 1000));
@@ -757,6 +774,7 @@ function createRoom(code) {
         if (b.action === 'resetScore') { players.forEach(x => { x.score = 0; }); return {}; }
         if (b.action === 'start') { const e = startGame(); return e ? { error: e } : {}; }
         if (b.action === 'next') {
+          if (!matchesRpTurn(b.turnId)) return {};
           // захист від подвійного тапу: кнопка «Далі» стоїть на тому самому місці в кожній фазі,
           // тож другий тап міг пропустити наступний раунд
           if (b.ph) {   // запити з кнопок клієнта несуть фазу, яку бачив ведучий
@@ -812,6 +830,7 @@ function createRoom(code) {
         v.order = S.order; v.idx = S.idx; v.stage = S.stage;
       }
       if (ph === 'rpExtra') { v.rp.extra = rpExtraOf(sc); v.order = S.order; v.idx = S.idx; }
+      if (rpSpeaking()) v.turnId = S.turnId;
       if (ph === 'end') { v.rp.plan = sc.plan; v.rp.killers = sc.killers; }
     }
     if (ph === 'questions' || ph === 'items') { v.order = S.order; v.idx = S.idx; v.stage = S.stage; v.target = S.target || null; }
@@ -875,6 +894,7 @@ function createRoom(code) {
     played = cleanSeen(d.played || d.used); recentThemes = (d.recentThemes || [d.lastTheme]).filter(t => THEMES[t]);
 if (d.settings) room.settings = { ...room.settings, ...d.settings, times: { ...((d.settings || {}).times || {}) } }; if (d.chat) { room.chat = d.chat; room.chatSeq = d.chatSeq || 0; } room.lastRounds = d.lastRounds || []; room.history = d.history || []; room.rpPlayed = d.rpPlayed || [];
     players = d.players; S = d.S;
+    if (rpSpeaking() && !S.turnId) S.turnId = rid();
     if (S.phase === 'drawReveal') S.drawings = {};
     if (S.phase === 'sceneReveal') S.scenes = {};
     const fn = TIMEOUT[S.phase];

@@ -69,7 +69,7 @@ b, strong { font-weight: 700; }
 .fine { font: 12px/1.4 var(--mono); letter-spacing: .02em; color: var(--ink-soft); }
 .grow { flex: 1; }
 svg { stroke-linecap: round; stroke-linejoin: round; }
-.btn svg, .linkbtn svg, .sz svg, .iconbtn svg, .x svg, .ic { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; }
+.btn svg, .linkbtn svg, .sz svg, .iconbtn svg, .x svg, .lobby-kick svg, .ic { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; }
 
 /* заголовок статті: рубаний Oswald + курсивний підзаголовок */
 .headline { display: grid; justify-items: center; gap: 6px; text-align: center; }
@@ -152,6 +152,8 @@ input.code-in { font: 700 28px var(--head); letter-spacing: .5em; text-align: ce
 
 /* досьє-вирізка: натисни й тримай */
 .dossier { margin: 6px 8px 0; transform: rotate(-2deg); user-select: none; -webkit-user-select: none; touch-action: none; display: grid; gap: 8px; min-height: 250px; }
+.dossier .d-secret { display: grid; gap: inherit; visibility: hidden; transition-property: none; }
+.dossier.open .d-secret { visibility: visible; }
 .dossier .d-head { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid var(--ink); padding-bottom: 6px; }
 .dossier .d-to { font: 10px/1.4 var(--mono); letter-spacing: .14em; text-transform: uppercase; }
 .dossier .d-head .stamp { font-size: 15px; transform: rotate(6deg); animation: none; }
@@ -165,10 +167,12 @@ input.code-in { font: 700 28px var(--head); letter-spacing: .5em; text-align: ce
 .dossier .d-note { font: italic 700 14px/1.3 var(--disp); text-align: center; }
 .dossier .spyline { color: var(--accent); }
 .dossier .cover {
-  position: absolute; inset: 0; z-index: 2; display: grid; place-content: center; justify-items: center; gap: 8px; text-align: center; padding: 20px;
+  position: absolute; inset: 0; z-index: 2; width: 100%; height: 100%; display: grid; place-content: center; justify-items: center; gap: 8px;
+  padding: 20px; border: 0; color: inherit; font: inherit; text-align: center; cursor: pointer;
   background-color: var(--kraft); background-image: repeating-linear-gradient(180deg, transparent 0 56px, rgba(29, 24, 16, .3) 56px 58px), radial-gradient(ellipse at 50% 40%, rgba(255, 245, 220, .35), transparent 70%);
   transition: transform .35s var(--ease), opacity .25s; transform-origin: top center;
 }
+.dossier .cover:focus-visible { outline: 3px solid var(--accent); outline-offset: -4px; }
 .dossier .cover b { font: 700 26px var(--head); text-transform: uppercase; letter-spacing: .06em; }
 .dossier .cover small { font: 11px var(--mono); letter-spacing: .12em; text-transform: uppercase; }
 .dossier .cover .stamp { font-size: 20px; }
@@ -310,6 +314,46 @@ details.rules li::marker { font: 700 13px var(--head); }
 .prow .x svg { width: 16px; height: 16px; }
 @keyframes slidein { from { opacity: 0; transform: translateX(-10px); } }
 
+/* Лобі Класики — картка запрошення і газетні портрети */
+.lobby-invite { grid-template-columns: minmax(0, 1fr) auto; column-gap: 14px; align-items: center; padding: 12px; border: 3px double var(--ink); background: rgba(255, 248, 225, .25); }
+.lobby-invite .ad { padding: 4px 0; border: 0; outline: 0; background: none; }
+.lobby-invite .ad .code { font-size: clamp(32px, 11vw, 48px); letter-spacing: .13em; padding-left: .13em; }
+.lobby-invite .qr svg { width: clamp(84px, 28vw, 132px); height: auto; }
+.lobby-invite > .fine, .lobby-invite > .row { grid-column: 1 / -1; }
+.lobby-invite > .fine { margin: 0; }
+.lobby-invite > .row .btn { min-width: 0; padding-inline: 4px; letter-spacing: .04em; }
+.lobby-roster { list-style: none; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 0; padding: 4px 0; }
+.lobby-player { position: relative; display: grid; align-content: start; gap: 5px; padding: 6px; border: 1px solid var(--ink); background: var(--clip); box-shadow: var(--shadow); }
+.lobby-portrait {
+  display: grid; place-items: center; height: 84px; overflow: hidden; border: 1px solid var(--ink);
+  background-color: var(--paper-hi);
+  background-image: radial-gradient(rgba(42, 33, 23, .28) 19%, transparent 24%);
+  background-size: 4px 4px;
+}
+.lobby-portrait img {
+  display: block; width: 100%; height: 100%; min-height: 0;
+  object-fit: contain; object-position: center bottom;
+  filter: grayscale(1) sepia(.3) contrast(1.18); mix-blend-mode: multiply;
+}
+.lobby-player .lobby-portrait { position: relative; height: 96px; }
+.lobby-player .lobby-portrait img { position: absolute; top: 0; left: 0; height: 130%; object-position: center top; }
+.tv-lobby .lobby-portrait { flex: 0 0 38px; height: 40px; }
+.tv-lobby .present .x { background-color: var(--paper-hi); }
+.lobby-silhouette-button { width: 100%; min-width: 0; margin-top: 2px; }
+.lobby-player .lobby-silhouette-button { padding-inline: 4px; letter-spacing: .04em; }
+.lobby-silhouette-button[aria-disabled="true"] { opacity: .5; cursor: default; }
+.lobby-player-name { font: 700 16px/1.2 var(--disp); overflow-wrap: anywhere; }
+.lobby-player-status { display: flex; flex-wrap: wrap; gap: 4px 7px; font: 700 11px/1.3 var(--head); text-transform: uppercase; }
+.lobby-player-status:empty { display: none; }
+.lobby-kick { position: absolute; top: 6px; right: 6px; width: 40px; height: 40px; display: grid; place-items: center; padding: 0; border: 1px solid var(--ink); background: var(--paper-hi); color: var(--accent); cursor: pointer; }
+.lobby-kick svg { width: 16px; height: 16px; }
+.lobby-kick:focus-visible, .lobby-settings summary:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.lobby-start { display: grid; gap: 8px; }
+.lobby-start p { margin: 0; }
+@media (min-width: 440px) {
+  .lobby-roster { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+
 /* налаштування — рубрики номера */
 .settings { display: grid; gap: 8px; }
 .chips { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -321,6 +365,15 @@ details.rules li::marker { font: 700 13px var(--head); }
 .opt-chip:not(:disabled):active { transform: scale(.94); }
 .opt-chip:disabled { cursor: default; }
 .settings .fine { font-size: 11px; }
+.setting-group { border-block: 1px solid var(--ink); background: rgba(255, 248, 225, .25); }
+.setting-group summary { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 4px 12px; min-height: 44px; padding: 7px 10px; cursor: pointer; font: 700 14px var(--head); text-transform: uppercase; }
+.setting-group summary::-webkit-details-marker { display: none; }
+.setting-group summary span::before { content: "☞ "; color: var(--accent); }
+.setting-group[open] summary span::before { content: "☟ "; }
+.setting-group summary small { font: 11px var(--mono); }
+.setting-body { display: grid; gap: 6px; padding: 2px 10px 10px; }
+.setting-body .fine { margin: 0; }
+.lobby-settings .times summary { gap: 4px 12px; flex-wrap: wrap; min-height: 44px; align-items: center; }
 
 /* рахунок */
 .scores { display: grid; gap: 0; padding: 8px 10px; border: 2px solid var(--ink); background: rgba(255, 248, 225, .25); }
@@ -577,7 +630,14 @@ canvas { display: block; width: 100%; aspect-ratio: 1; touch-action: none; }
 .chat-form .btn { margin: 0 0 0 4px; min-height: 0; outline-offset: 2px; }
 
 /* сервер перезапускається — плашка зверху */
-body.reconnecting::before { content: "Друкарня перезапускається — відновлюємо зв'язок…"; position: fixed; z-index: 999; left: 50%; top: 10px; transform: translateX(-50%) rotate(-1deg); inset: 10px auto auto 50%; background: var(--accent); color: #f0dfb4; font: 700 12px var(--head); letter-spacing: .06em; text-transform: uppercase; padding: 8px 14px; white-space: nowrap; box-shadow: var(--shadow); }
+body.reconnecting::before {
+  content: "Друкарня перезапускається — відновлюємо зв'язок…";
+  position: fixed; z-index: 999; inset: 10px auto auto 50vw; transform: translateX(-50%) rotate(-1deg);
+  box-sizing: border-box; width: max-content; max-width: calc(100vw - 24px); padding: 8px 14px;
+  background: var(--accent); color: #f0dfb4; box-shadow: var(--shadow);
+  font: 700 12px var(--head); letter-spacing: .06em; text-transform: uppercase;
+  white-space: normal; overflow-wrap: anywhere; text-align: center;
+}
 
 /* ---------- великий екран ---------- */
 .tv .top { padding-inline: 40px; }

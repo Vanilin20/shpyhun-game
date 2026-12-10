@@ -79,13 +79,90 @@ const RP = (() => {
 
   // ---------- телефон ----------
   let step = { game: '', dossier: false };          // посвідчення → досьє (крок лише на телефоні)
-  let afterAt = { k: '', t: 0 };                    // коли кнопка «Питання поставлено» оживе
-
-  function hud(left, right = '', { rec = false, tools = true } = {}) {
-    return `<div class="r-hud"><span>${rec ? '<span class="r-rec"></span>' : ''}<b>${left}</b></span><span class="r-tools">${right ? `<span>${right}</span>` : ''}${clock()}${tools ? '<button data-rp="dossier">досьє</button>' : ''}</span></div>`;
+  let afterAt = { k: '', t: 0 };
+  function lockAfter(s) {
+    const scene = s.rp.scene;
+    const k = `${s.game}:${scene.i}`;
+    const t = Date.now() + scene.after.wait;
+    afterAt = { k, t: afterAt.k === k ? Math.min(afterAt.t, t) : t };
   }
-  const foot = (inner, nonote) => `<div class="r-foot ${nonote ? 'nonote' : ''}">${inner}</div>`;
-  const hostSkip = (s, label = 'Далі без них →') => s.amHost ? `<button class="r-link" data-rp="next">${label}</button>` : '';
+  async function runAction(button, send, action, extra) {
+    if (button.disabled) return;
+    button.dataset.pending = '';
+    try {
+      await runButtonAction(button, send, action, extra);
+    } finally {
+      delete button.dataset.pending;
+      if (button.dataset.lobbyEligible === 'false') button.disabled = true;
+      tickClock();
+    }
+  }
+  const isSpeaking = s => s.phase === 'rpExtra' || (s.phase === 'rpScene' && s.stage === 'talk');
+  function runTurnAction(button, send, s, action) {
+    const extra = {};
+    if (isSpeaking(s)) {
+      if (!s.turnId) return;
+      extra.turnId = s.turnId;
+    }
+    if (action === 'next') Object.assign(extra, { ph: s.phase, stg: s.stage || '' });
+    if (action === 'rpDone') extra.idx = s.idx;
+    return runAction(button, send, action, extra);
+  }
+  function bindTvActions(root, s, send) {
+    root.querySelectorAll('[data-host]').forEach(button => {
+      button.onclick = () => runTurnAction(button, send, s, button.dataset.host);
+    });
+  }
+  const chatButton = () => '<button type="button" class="r-chat-tab" data-rp-chat aria-label="Чат кімнати"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></svg><span id="rpChatBadge" class="r-badge" hidden></span></button>';
+  const soundLinks = () => `<div class="r-llinks"><button class="r-ticket" id="soundBtn">Звук: ${Sound.on ? 'увімкнено' : 'вимкнено'}</button>${Sound.on ? '<button class="r-ticket" id="soundTest">Перевірити звук</button>' : ''}</div>`;
+  function bindSound(root, onToggle) {
+    const button = root.querySelector('#soundBtn'), test = root.querySelector('#soundTest');
+    if (button) button.onclick = () => { Sound.toggle(); onToggle(); };
+    if (test) test.onclick = () => {
+      Sound.test();
+      setTimeout(() => toast(Sound.running ? 'Має бути чути. Перевір гучність і беззвучний режим' : 'Браузер заблокував звук — торкнись екрана ще раз'), 150);
+    };
+  }
+  const leaveLink = () => '<button class="r-ticket r-ticket-exit" id="leaveBtn">Вийти з кімнати</button>';
+  const notice = s => s.notice ? `<div class="r-notice" role="status">${esc(s.notice)}</div>` : '';
+  const dossierCover = content => `<div class="r-private"><button type="button" class="r-cover"><strong>Цілком таємно</strong><span>Натисни й тримай</span></button><div class="r-secret">${content}</div></div>`;
+  function bindCovers(root, hold) {
+    root.querySelectorAll('.r-private').forEach(card => {
+      const button = card.querySelector('.r-cover');
+      hold(card);
+      button.onkeydown = e => {
+        if (e.key !== ' ' && e.key !== 'Enter') return;
+        e.preventDefault();
+        if (!card.classList.contains('open')) Sound.paper();
+        card.classList.add('open');
+      };
+      button.onkeyup = e => {
+        if (e.key !== ' ' && e.key !== 'Enter') return;
+        e.preventDefault();
+        card.classList.remove('open');
+      };
+      button.onblur = () => card.classList.remove('open');
+    });
+  }
+  const closeCovers = () => document.querySelectorAll('.r-private.open').forEach(card => card.classList.remove('open'));
+  addEventListener('blur', closeCovers);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) closeCovers(); });                    // коли кнопка «Питання поставлено» оживе
+
+  const pausedLabel = paused => paused ? '<span class="r-paused-label">Пауза</span>' : '';
+  function hud(left, right = '', { rec = false, tools = true, paused = false } = {}) {
+    return `<div class="r-hud"><span class="r-hud-title">${rec ? '<span class="r-rec"></span>' : ''}<b>${left}</b></span><span class="r-tools">${clock()}${tools ? '<button class="r-tool" data-rp="dossier">Досьє</button>' : ''}</span><span class="r-hud-detail">${right}${pausedLabel(paused)}</span>${chatButton()}</div>`;
+  }
+  function timerControls(s, attr, dock = false) {
+    if (!s.amHost) return '';
+    const unavailable = isSpeaking(s) && !s.turnId ? ' disabled' : '';
+    const button = (action, label) => `<button type="button" class="r-ticket r-timer-button" ${attr}="${action}"${unavailable}>${label}</button>`;
+    const toggle = s.paused ? button('resume', 'Продовжити') : button('pause', 'Пауза');
+    return `<div class="r-timer-controls${dock ? ' r-timer-dock' : ''}" role="group" aria-label="Керування ходом">
+      ${toggle}${button('plus', '+1 хв')}${isSpeaking(s) && s.idx > 0 ? button('qback', 'Назад') : ''}
+    </div>`;
+  }
+  const foot = (inner, nonote) => `<div class="r-foot ${nonote ? 'nonote' : ''}">${inner}${soundLinks()}</div>`;
+  const hostSkip = (s, label = 'Далі без них →', wait = false) => s.amHost ? `<button class="r-link" data-rp="next" ${wait ? 'data-wait disabled' : ''}><span>${label}</span></button>` : '';
   const out = m => m.alive ? '' : `<div class="r-center">${dymo('тебе заарештовано — слухай далі', 'blk', '--r:1deg')}</div>`;
   const doneOf = (s, ids) => { const d = new Set(s.done || []); return `${ids.filter(id => d.has(id)).length} / ${ids.length}`; };
 
@@ -113,27 +190,27 @@ const RP = (() => {
         return `${hud(caseL, `${n} гравців`, { tools: false })}${ransom('Зачин', 34, 'margin-top:8px')}
           ${paper('tack', `<div class="r-typed" style="font-size:17px">${dropcap(rp.intro)}</div>`, { r: -1.2, label: 'для всіх', st: 'margin-top:14px' })}
           <div class="r-grow"><img class="r-abs" src="${A}chalk.webp" alt="" style="right:-10px;top:0;width:200px;opacity:.22;transform:rotate(-12deg)"></div>
-          ${foot(`<div class="r-hint" style="margin:0 0 14px">Прочитайте вголос, щоб чули всі.</div>${s.amHost ? btn('Роздати посвідчення', 'data-rp="next"') : '<div class="r-mono">Ведучий роздасть посвідчення.</div>'}`, true)}`;
+          ${foot(`<div class="r-hint" style="margin:0 0 14px">Прочитайте вголос, щоб чули всі.</div>${s.amHost ? btn('Роздати посвідчення', 'data-rp="next"') : '<div class="r-mono">Ведучий роздасть посвідчення.</div>'}${leaveLink()}`, true)}`;
       case 'roles': {
         if (step.game !== s.game) step = { game: s.game, dossier: false };
-        if (m.mine) return `${hud(caseL, '')}${idCard(s, m)}<div class="r-grow"></div>
-          ${foot(`<div class="r-mono">Прочитали: ${doneOf(s, s.players.map(p => p.id))}. Чекаємо інших…</div>${hostSkip(s)}`)}`;
-        if (!step.dossier) return `${hud(caseL, `${n} гравців`, { tools: false })}${idCard(s, m)}
+        if (m.mine) return `${hud(caseL, '')}${dossierCover(idCard(s, m))}<div class="r-grow"></div>
+          ${foot(`<div class="r-mono">Прочитали: ${doneOf(s, s.players.map(p => p.id))}. Чекаємо інших…</div>${hostSkip(s)}${leaveLink()}`)}`;
+        if (!step.dossier) return `${hud(caseL, `${n} гравців`, { tools: false })}${dossierCover(idCard(s, m))}
           <div class="r-grow"><img class="r-abs" src="${A}boots-chalk.webp" alt="" style="left:10px;top:6px;width:70px;opacity:.18;transform:rotate(-20deg)"><img class="r-abs" src="${A}stamp.webp" alt="" style="right:6px;top:-16px;width:78px;transform:rotate(14deg)"></div>
-          ${foot(`<div class="r-mono">Тримай телефон так, щоб ніхто не бачив.</div>${btn("Запам'ятав", 'data-rp="dossier-step"')}`)}`;
-        return `${hud(m.isSpy ? 'Легенда' : 'Досьє', esc(m.rp.role), { tools: false })}${dossierCard(m, s)}<div class="r-grow"></div>
-          ${foot(btn('Готовий', 'data-rp="ready"'))}`;
+          ${foot(`<div class="r-mono">Тримай телефон так, щоб ніхто не бачив.</div>${btn("Запам'ятав", 'data-rp="dossier-step"')}${leaveLink()}`)}`;
+        return `${hud('Досьє', '', { tools: false })}${dossierCover(dossierCard(m, s))}<div class="r-grow"></div>
+          ${foot(btn('Готовий', 'data-rp="ready"') + leaveLink())}`;
       }
       case 'names': {
         const head = hud(`Імена · ${Math.min(s.idx + 1, s.order.length)} / ${s.order.length}`, '');
         if (cur === m.id) return `${head}${ransom('Хто ти?', 34, 'margin-top:8px')}
           ${paper('tack', `<div class="r-narr">Ти — <b>${esc(m.rp.role)}</b>. Як звати твого персонажа?</div>`, { r: -1, st: 'margin-top:10px' })}
           <input class="r-input" id="txt" maxlength="40" placeholder="${esc(egName('name'))}" autocomplete="off">
-          ${btn('Готово', 'id="send"')}${names(s, m)}${foot('')}`;
-        return `${head}${ransom('Імена', 30, 'margin-top:8px')}<div class="r-hint r-center">${esc(Pl(s, cur).name)} вигадує ім'я…</div>${names(s, m)}${foot(hostSkip(s, 'Наступний хід →'))}`;
+          ${btn('Готово', 'id="send"')}${nameQueue(s, m)}${foot('')}`;
+        return `${head}${ransom('Імена', 30, 'margin-top:8px')}${nameQueue(s, m)}${foot(hostSkip(s, 'Наступний хід →'))}`;
       }
       case 'namesReveal':
-        return `${hud(caseL, '')}${ransom('Хто тут зібрався', 28, 'margin-top:6px')}${wall(s, m, { roles: true })}${foot(s.amHost ? btn('Почати допит', 'data-rp="next"') : '')}`;
+        return `${hud(caseL, '')}${ransom('Хто тут зібрався', 28, 'margin-top:6px')}${wall(s, m, { roles: true })}${foot(s.amHost ? btn('До першої сцени', 'data-rp="next"') : '')}`;
       case 'rpScene': {
         const sc = rp.scene, after = s.stage === 'after' && sc.after, mine = cur === m.id && !after;
         const nextR = !after && sc.group ? s.order.slice(s.idx + 1).map(id => roleOf(s, id)).filter(Boolean) : [];
@@ -142,35 +219,34 @@ const RP = (() => {
         const host = paper('tack', `<div class="r-narr">${esc(quote(sc.host))}</div>`, { r: after ? -1 : 1, label: 'ведучий', st: `margin-top:${after ? 14 : 4}px` });
         let tail = '';
         if (after) {
-          const k = s.game + ':' + sc.i;
-          if (afterAt.k !== k) afterAt = { k, t: Date.now() + sc.after.wait };
+          lockAfter(s);
           const me = !sc.after.by || sc.after.by === m.id;
           tail = `<div style="position:relative;margin:2px 6px 0">${paper('crumple', `<div class="r-narr" style="color:#5b120e">${esc(quote(sc.after.text))}</div>`, { r: 2, st: 'width:88%;margin-left:auto' }).replace('<div class="r-narr"', `${dymo('уточнення', '', 'top:-6px;left:14px;--r:-3deg')}<div class="r-narr"`)}</div>
             <div class="r-grow"></div>${foot(me ? `<div class="r-mono">Спершу постав питання.</div>${btn('Питання поставлено', 'data-rp="asked" data-wait disabled')}`
-              : `<div class="r-hint">${sc.after.by ? `${esc(roleOf(s, sc.after.by))} ставить питання.` : 'Уточнення.'} Слухайте відповідь.</div>${hostSkip(s, 'Далі →').replace('data-rp', 'data-wait disabled data-rp')}`)}`;
+              : `<div class="r-hint">${sc.after.by ? `${esc(roleOf(s, sc.after.by))} ставить питання.` : 'Уточнення.'} Слухайте відповідь.</div>${hostSkip(s, 'Далі →', true)}`)}`;
         } else tail = `<div class="r-grow"><img class="r-abs" src="${A}chalk.webp" alt="" style="right:-70px;top:0;width:220px;opacity:.3;transform:rotate(30deg)"></div>
             ${foot(mine ? `<div class="r-mono">Розкажи, а тоді натисни.</div>${btn('Я закінчив', 'data-rp="done"')}` : `<div class="r-hint" style="margin-right:150px">${TXT.listen}</div>${hostSkip(s, 'Далі →')}`)}`;
-        return `${hud(`Сцена ${sc.i + 1}/${rp.nScenes}`, esc(sc.title), { rec: true })}${out(m)}${speaker || ''}${host}${tail}`;
+        return `${hud(`Сцена ${sc.i + 1}/${rp.nScenes}`, esc(sc.title), { rec: true, paused: s.paused })}${timerControls(s, 'data-rp')}${out(m)}${speaker || ''}${host}${tail}`;
       }
       case 'rpExtra': {
         const mine = cur === m.id;
-        return `${hud('Додатковий раунд', `${s.idx + 1} / ${s.order.length}`, { rec: true })}${s.notice ? `<div class="r-center">${dymo(s.notice, 'blk', '--r:1deg')}</div>` : ''}
+        return `${hud('Додатковий раунд', `${s.idx + 1} / ${s.order.length}`, { rec: true, paused: s.paused })}${timerControls(s, 'data-rp')}${notice(s)}
           <div class="r-sp"><div class="r-pw">${pola(s, cur, { w: mine ? 96 : 130, h: mine ? 66 : 108, r: -4, meId: m.id })}</div><div style="min-width:0">${dymo(mine ? 'твій хід' : 'зараз говорить')}<div class="r-who">${esc(roleOf(s, cur))}</div></div></div>
           ${paper('tack', `<div class="r-narr">${esc(quote(rp.extra.host))}</div>`, { r: 1, label: 'ведучий', st: 'margin-top:4px' })}
           <div class="r-grow"></div>${out(m)}
           ${foot(mine ? btn('Я закінчив', 'data-rp="done"') : `<div class="r-hint" style="margin-right:150px">${TXT.listen}</div>${hostSkip(s, 'Далі →')}`)}`;
       }
       case 'rpDiscuss':
-        return `${hud('Перед арештом', 'усі разом', { rec: true })}${ransom('Обговорення', 30, 'margin-top:6px')}
+        return `${hud('Перед арештом', 'усі разом', { rec: true, paused: s.paused })}${timerControls(s, 'data-rp')}${ransom('Обговорення', 30, 'margin-top:6px')}
           <div class="r-center" style="margin-top:6px"><div class="r-clockbig"><span data-clock></span></div></div>
           ${paper('kraft', `<div class="r-narr">«Коротко, всі разом: кого ви підозрюєте і чому? Потім — арешт.»</div>`, { r: -1.2, label: 'ведучий', st: 'margin-top:6px' })}
           <div class="r-grow"><img class="r-abs" src="${A}magnifier-hand.webp" alt="" style="right:-30px;top:-14px;width:120px;transform:rotate(-14deg);filter:drop-shadow(6px 10px 10px #000a)"></div>
           ${foot(`<div class="r-hint" style="margin:0 120px 12px 0">${TXT.vote}</div>${s.amHost ? btn('До голосування', 'data-rp="next"') : ''}`)}`;
       case 'vote': {
         const head = hud('Арешт', `голосів: ${doneOf(s, s.players.filter(p => p.alive).map(p => p.id))}`);
-        if (!m.alive) return `${head}${out(m)}${ransom('Арешт', 34, 'margin-top:8px')}<div class="r-hint r-center">Інші голосують…</div>${foot(hostSkip(s))}`;
+        if (!m.alive) return `${head}${notice(s)}${out(m)}${ransom('Арешт', 34, 'margin-top:8px')}<div class="r-hint r-center">Інші голосують…</div>${foot(hostSkip(s))}`;
         const cands = s.players.filter(p => p.alive && p.id !== m.id && (!s.cands || s.cands.includes(p.id)));
-        return `${head}${s.notice ? `<div class="r-center">${dymo(s.notice, 'blk', '--r:1deg')}</div>` : ''}${ransom('Кого арештувати?', 27, 'margin-top:4px')}
+        return `${head}${notice(s)}${ransom('Кого арештувати?', 27, 'margin-top:4px')}
           <div class="r-hint r-center" style="margin-top:-4px">${TXT.vote}${s.need > 1 ? ' Цього разу арештують двох, за кого найбільше голосів.' : ''}</div>
           <div class="r-wall" style="--c:${cands.length > 4 ? 3 : 2}">${cands.map((p, i) => `<button class="r-pw" data-vote="${p.id}" aria-pressed="${m.vote === p.id}">${pola(s, p.id, { w: 0, h: 0, r: tilt(i) })}${m.vote === p.id ? `<img class="r-cross" src="${A}crosshair.webp" alt="твій голос">` : ''}<span class="r-dymo blk r-role">${esc(roleOf(s, p.id))}</span></button>`).join('')}</div>
           ${foot(`<div class="r-mono">${m.vote ? `Твій голос: ${esc(Pl(s, m.vote).char || Pl(s, m.vote).name)}. Можна змінити.` : 'Торкнись фото того, кого арештувати.'}</div>${hostSkip(s)}`)}`;
@@ -186,13 +262,13 @@ const RP = (() => {
       }
       case 'guess':
         if (m.canGuess) return `${hud('Шанс убивці', '')}${ransom('Твій шанс', 34, 'margin-top:8px')}
-          ${paper('tack', `<div class="r-narr">Назви місце, де це сталося. Вгадаєш — перемога${many(s) ? ' для всіх убивць' : ''}. Помилишся — ${many(s) ? 'вибуваєш' : 'програш'}.${m.alive ? ' Можна не ризикувати й грати далі.' : ''}</div>`, { r: -1, st: 'margin-top:10px' })}
+          ${paper('tack', `<div class="r-narr">Назви місце, де це сталося. Вгадаєш — перемога${many(s) ? ' для всіх убивць' : ''}. Помилишся — ${m.partnerIn ? 'вибуваєш ти, а напарник грає далі' : 'програш'}.${m.alive ? ' Можна не ризикувати й грати далі.' : ''}</div>`, { r: -1, st: 'margin-top:10px' })}
           <input class="r-input" id="txt" maxlength="60" placeholder="Місце…" autocomplete="off">
           ${btn('Ризикнути', 'id="send"')}<button class="r-link" data-rp="skip">Не ризикувати</button>${foot('')}`;
         if (m.isSpy) return `${hud('Шанс убивці', '')}<div class="r-grow"></div><div class="r-hint r-center">${m.guessed ? `Твоя здогадка: «${esc(m.guessed)}».` : 'Чекаємо…'}</div>${foot('')}`;
         return `${hud('Шанс убивці', '')}${out(m)}${ransom('Тиша', 40, 'margin-top:40px')}<div class="r-hint r-center" style="margin-top:12px">${many(s) ? 'Убивці вирішують' : 'Убивця вирішує'}, чи називати місце…</div><div class="r-grow"></div>${foot(hostSkip(s))}`;
       case 'verdict':
-        if (m.isSpy) return `${hud('Здогадка', '')}<div class="r-grow"></div><div class="r-hint r-center">Ти сказав «${esc(s.guess)}». Мирні вирішують…</div>${foot('')}`;
+        if (m.isSpy) return `${hud('Здогадка', '')}<div class="r-grow"></div><div class="r-hint r-center">${s.guessBy === m.id ? 'Ти сказав' : 'Напарник сказав'} «${esc(s.guess)}». Мирні вирішують…</div>${foot('')}`;
         if (m.verdict !== null) return `${hud('Здогадка', '')}<div class="r-grow"></div><div class="r-hint r-center">Твоє рішення: ${m.verdict ? 'зарахувати' : 'не зараховувати'}. Чекаємо інших…</div>${foot('')}`;
         return `${hud('Здогадка', '')}${ransom('Убивця каже', 30, 'margin-top:8px')}
           ${paper('tack', `<div class="r-narr" style="font-size:24px;text-align:center">«${esc(s.guess)}»</div><div class="r-remind">Правильне місце: ${esc(m.location)}</div>`, { r: -1, st: 'margin-top:12px' })}
@@ -210,16 +286,26 @@ const RP = (() => {
             <div style="margin-top:10px;max-width:calc(100% - 140px)">${dymo('убивця', '', '--r:-3deg')}<div class="r-who" style="font-size:22px">${esc(roleOf(s, ks[0]))}</div></div>
             <img class="r-abs r-sticker" src="${A}det-squint.webp" alt="" style="right:-10px;top:-6px;width:140px;transform:rotate(7deg);z-index:13"></div>`}
           <div class="r-grow"></div>
-          ${foot(s.amHost ? `${btn('Нова справа', 'data-rp="start"')}<button class="r-link" data-rp="lobby">У лобі</button>` : `<div class="r-mono">Нову справу почне ${esc(Pl(s, s.hostId).name)}.</div><button class="r-link" id="leaveBtn">Вийти з кімнати</button>`)}`;
+          ${records(s)}
+          ${foot((s.amHost ? `${btn('Нова справа', 'data-rp="start"')}<button class="r-ticket" data-rp="lobby">У лобі</button>` : `<div class="r-mono">Нову справу почне ${esc(Pl(s, s.hostId).name)}.</div>`) + leaveLink())}`;
       }
     }
     return `${hud(caseL, '')}<div class="r-hint">Чекаємо…</div>`;
   }
   // імена по колу: хто вже назвався
-  function names(s, m) {
-    const named = s.order.slice(0, s.idx);
-    if (!named.length) return '';
-    return `<div class="r-wall" style="--c:3;margin-top:6px">${named.map((id, i) => `<div class="r-pw">${pola(s, id, { w: 0, h: 64, r: tilt(i), meId: m.id })}<span class="r-dymo blk r-role" style="font-size:10px">${esc(roleOf(s, id))}</span></div>`).join('')}</div>`;
+  function nameQueue(s, m) {
+    const named = s.named || {};
+    return `<ol class="r-name-queue" aria-label="Черга імен">${s.order.map((id, i) => {
+      const p = Pl(s, id), active = i === s.idx, name = named[id];
+      const role = (!m || name) ? roleOf(s, id) : '';
+      return `<li class="r-name-row${name ? ' named' : ''}" ${active ? 'aria-current="step"' : ''}>
+        <span class="r-name-number" aria-hidden="true">${String(i + 1).padStart(2, '0')}</span>
+        <div class="r-name-entry">
+          <div class="r-name-meta"><b class="r-name-player">${esc(p.name)}</b>${id === m?.id ? '<span class="r-name-self">Ти</span>' : ''}${role ? `<span class="r-name-role">${esc(role)}</span>` : ''}</div>
+          <span class="r-name-status">${name ? esc(name) : active ? 'Вигадує…' : 'У черзі'}</span>
+        </div>
+      </li>`;
+    }).join('')}</ol>`;
   }
   function wall(s, m, { roles = false, cols } = {}) {
     const ps = s.players.filter(p => !p.left);
@@ -227,11 +313,12 @@ const RP = (() => {
   }
 
   // ---------- великий екран ----------
+  const tvPage = (header, body, actions = '') => `<div class="r-tv-page">${header}<div class="r-tv-scroll" tabindex="0">${body}</div>${actions ? `<div class="r-tv-footer">${actions}</div>` : ''}</div>`;
   function tv(s) {
     const rp = s.rp, cur = s.order ? s.order[s.idx] : null, n = s.players.length;
-    const H = (l, r, rec) => `<div class="r-hud"><span>${rec ? '<span class="r-rec"></span>' : ''}<b>Справа «${esc(rp.title)}»</b> · тема: ${esc(s.theme)}</span><span class="r-tools"><span>${r || l}</span>${clock()}</span></div>`;
+    const H = (l, r, rec) => `<div class="r-hud"><span>${rec ? '<span class="r-rec"></span>' : ''}<b>Справа «${esc(rp.title)}»</b> · тема: ${esc(s.theme)}</span><span class="r-tools"><span>${r || l}</span>${pausedLabel(s.paused)}${clock()}</span></div>`;
     const act = (label, a = 'next') => s.amHost ? `<div class="r-actions">${btn(label, `data-host="${a}"`)}</div>` : '';
-    const skip = (label = 'Далі без них →') => s.amHost ? `<div class="r-actions"><button class="r-link" data-host="next">${label}</button></div>` : '';
+    const skip = (label = 'Далі без них →', wait = false) => s.amHost ? `<div class="r-actions"><button class="r-link" data-host="next" ${wait ? 'data-wait disabled' : ''}><span>${label}</span></button></div>` : '';
     const introSide = `<div style="position:absolute;right:20px;top:86px;width:330px">${paper('grid', `<div class="r-typed" style="font-size:15px">${dropcap(cut(rp.intro, 230))}</div>`, { r: 4 }).replace('<div class="r-typed"', `${dymo('зачин', 'blk', 'top:-10px;right:14px')}<div class="r-typed"`)}</div>`;
     const ids = s.players.filter(p => !p.left).map(p => p.id), done = new Set(s.done || []);
     const tvWall = (opt = {}) => { const list = opt.only || ids; return `<div class="r-wall" style="--c:${Math.min(6, Math.max(4, Math.ceil(list.length / 2)))};${opt.st || ''}">${list.map((id, i) => `<div class="r-pw ${opt.mark ? (done.has(id) ? 'r-done' : 'r-wait') : ''}">${pola(s, id, { w: 0, h: ids.length > 8 ? 110 : 140, r: tilt(i), off: !Pl(s, id).alive })}${opt.roles ? `<span class="r-dymo blk r-role">${esc(roleOf(s, id))}</span>` : ''}${opt.mark && done.has(id) ? `<img class="r-ok" src="${A}stamp.webp" alt="готово">` : ''}${opt.cross && opt.cross.includes(id) ? `<img class="r-cross" src="${A}crosshair.webp" alt="">` : ''}</div>`).join('')}</div>`; };
@@ -245,39 +332,51 @@ const RP = (() => {
         return `${H('Посвідчення', `прочитали ${[...done].length} / ${n}`)}${ransom('Посвідчення', 60, 'position:absolute;left:0;right:0;top:66px')}
           <div class="r-abs r-hint" style="left:0;right:0;top:150px;text-align:center">Прочитайте посвідчення й досьє на телефонах. Не показуйте сусідам.</div>${tvWall({ mark: true, st: 'top:230px' })}${skip()}`;
       case 'names':
-        return `${H('Імена', `${Math.min(s.idx + 1, s.order.length)} / ${s.order.length}`)}${ransom('Хто ви сьогодні?', 56, 'position:absolute;left:0;right:0;top:66px')}
-          <div class="r-abs r-hint" style="left:0;right:0;top:150px;text-align:center">${esc(Pl(s, cur).name)} вигадує ім'я…</div>${tvWall({ roles: true, st: 'top:230px' })}${skip('Наступний хід →')}`;
+        return tvPage(H('Імена', `${Math.min(s.idx + 1, s.order.length)} / ${s.order.length}`),
+          `${ransom('Хто ви сьогодні?', 56)}${nameQueue(s)}`,
+          s.amHost ? '<button class="r-ticket" data-host="next">Наступний хід →</button>' : '');
       case 'namesReveal':
-        return `${H('Імена')}${ransom('Хто тут зібрався', 56, 'position:absolute;left:0;right:0;top:66px')}${tvWall({ roles: true, st: 'top:190px' })}${act('Почати допит')}`;
+        return `${H('Імена')}${ransom('Хто тут зібрався', 56, 'position:absolute;left:0;right:0;top:66px')}${tvWall({ roles: true, st: 'top:190px' })}${act('До першої сцени')}`;
       case 'rpScene': case 'rpExtra': {
         const extra = s.phase === 'rpExtra', sc = extra ? null : rp.scene, after = !extra && s.stage === 'after' && sc.after;
         const title = extra ? 'Додатковий раунд' : `Сцена ${sc.i + 1}/${rp.nScenes} · ${sc.title}`;
+        if (after) lockAfter(s);
+        if (extra) return tvPage(H(title, title, true), `${notice(s)}<div class="r-tv-columns r-tv-extra">
+          <div>${pola(s, cur, { w: 230, h: 155, r: -3 })}<div class="r-who">${esc(roleOf(s, cur))}</div></div>
+          <div>${paper('tack', `<div class="r-narr">${esc(quote(rp.extra.host))}</div>`, { label: 'ведучий' })}<p class="r-hint">${TXT.listen}</p></div>
+          </div>`, timerControls(s, 'data-host') + (s.amHost ? btn('Далі →', 'data-host="next"') : ''));
         const nextR = !extra && !after && sc.group ? s.order.slice(s.idx + 1).map(id => roleOf(s, id)) : [];
         const who = after ? (sc.after.by || null) : cur;
         return `<img class="r-abs" src="${A}chalk.webp" alt="" style="left:500px;top:360px;width:520px;opacity:.22;transform:rotate(-12deg)">
           ${H(title, title, true)}
           ${who ? `<div class="r-abs" style="left:50px;top:96px;z-index:12">${pola(s, who, { w: 250, h: 200, r: -5 })}</div>
           <div class="r-abs" style="left:56px;top:440px;z-index:12;width:330px">${dymo(after ? 'ставить уточнення' : 'зараз говорить')}<div class="r-who">${esc(roleOf(s, who))}</div>${nextR.length ? `<div class="r-next" style="font-size:15px">далі: ${nextR.map(esc).join(', ')}</div>` : ''}</div>` : ''}
-          ${paper('tack', `<div class="r-narr">${esc(quote(extra ? rp.extra.host : sc.host))}</div>`, { r: 1, label: 'ведучий', st: 'position:absolute;left:350px;top:90px;width:520px' })}
-          ${after ? paper('crumple', `<div class="r-narr" style="color:#5b120e">${esc(quote(sc.after.text))}</div>`, { r: 2, st: 'position:absolute;left:430px;top:380px;width:440px' }).replace('<div class="r-narr"', `${dymo('уточнення', '', 'top:-6px;left:14px;--r:-3deg')}<div class="r-narr"`) : `<div class="r-abs r-hint" style="left:380px;top:${extra ? 420 : 470}px">${TXT.listen}</div>`}
-          ${extra && s.notice ? `<div class="r-abs" style="left:380px;top:360px">${dymo(s.notice, 'blk')}</div>` : ''}
+          ${paper('tack', `<div class="r-narr">${esc(quote(sc.host))}</div>`, { r: 1, label: 'ведучий', st: 'position:absolute;left:350px;top:90px;width:520px' })}
+          ${after ? paper('crumple', `<div class="r-narr" style="color:#5b120e">${esc(quote(sc.after.text))}</div>`, { r: 2, st: 'position:absolute;left:430px;top:380px;width:440px' }).replace('<div class="r-narr"', `${dymo('уточнення', '', 'top:-6px;left:14px;--r:-3deg')}<div class="r-narr"`) : `<div class="r-abs r-hint" style="left:380px;top:470px">${TXT.listen}</div>`}
           ${introSide}<img class="r-abs" src="${A}stamp.webp" alt="" style="right:40px;bottom:120px;width:130px;transform:rotate(12deg)">
-          ${skip('Далі →')}`;
+          ${timerControls(s, 'data-host', true)}${skip('Далі →', !!after)}`;
       }
       case 'rpDiscuss':
         return `${H('Перед арештом', 'усі разом', true)}${ransom('Обговорення', 60, 'position:absolute;left:0;right:0;top:66px')}
           <div class="r-abs" style="left:110px;top:200px;transform:scale(1.5);transform-origin:0 0"><div class="r-clockbig"><span data-clock></span></div></div>
           ${paper('kraft', '<div class="r-narr">«Коротко, всі разом: кого ви підозрюєте і чому? Потім — арешт.»</div>', { r: -1.2, label: 'ведучий', st: 'position:absolute;left:420px;top:190px;width:480px' })}
           <div class="r-abs r-hint" style="left:440px;top:470px">${TXT.vote}</div>
-          <img class="r-abs" src="${A}magnifier-hand.webp" alt="" style="right:60px;top:200px;width:220px;transform:rotate(-14deg)">${act('До голосування')}`;
-      case 'vote':
-        return `${H('Арешт', `голосів: ${doneOf(s, s.players.filter(p => p.alive).map(p => p.id))}`)}${s.notice ? `<div class="r-abs" style="left:0;right:0;top:140px;text-align:center">${dymo(s.notice, 'blk')}</div>` : ''}
-          ${ransom('Кого арештувати?', 56, 'position:absolute;left:0;right:0;top:62px')}${tvWall({ mark: true, roles: true, st: 'top:200px', only: s.players.filter(p => p.alive && (!s.cands || s.cands.includes(p.id))).map(p => p.id) })}
-          <div class="r-abs r-hint" style="left:60px;bottom:14px;font-size:20px">${TXT.vote}${s.need > 1 ? ' Цього разу арештують двох.' : ''} Голосуйте на телефонах.</div>${skip()}`;
+          <img class="r-abs" src="${A}magnifier-hand.webp" alt="" style="right:60px;top:200px;width:220px;transform:rotate(-14deg)">${timerControls(s, 'data-host', true)}${act('До голосування')}`;
+      case 'vote': {
+        const candidates = s.players.filter(p => p.alive && (!s.cands || s.cands.includes(p.id))).map(p => p.id);
+        return tvPage(H('Арешт', `голосів: ${doneOf(s, s.players.filter(p => p.alive).map(p => p.id))}`),
+          `${ransom('Кого арештувати?', 46)}${notice(s)}${tvWall({ mark: true, roles: true, only: candidates })}
+          <p class="r-hint">${TXT.vote}${s.need > 1 ? ' Цього разу арештують двох.' : ''} Голосуйте на телефонах.</p>`,
+          s.amHost ? btn('Далі без них →', 'data-host="next"') : '');
+      }
       case 'voteResult': {
         const outs = (s.res && s.res.outs) || [];
-        return `${H('Арешт')}${ransom(outs.length ? 'Арештовано' : 'Нікого не арештували', 56, 'position:absolute;left:0;right:0;top:66px')}${tvWall({ roles: true, cross: outs, st: 'top:200px' })}
-          <div class="r-abs r-hint" style="left:60px;bottom:14px;font-size:20px">Хто це насправді — стане відомо далі.</div>${act('Далі')}`;
+        return tvPage(H('Арешт'),
+          `${ransom(outs.length ? 'Арештовано' : 'Нікого не арештували', 46)}
+          <div class="r-tv-columns r-tv-tally">${tvWall({ roles: true, cross: outs })}
+            ${s.res?.counts ? `<section class="r-record"><h2>Голоси</h2>${R.bars(s)}</section>` : ''}
+          </div><p class="r-hint">Хто це насправді — стане відомо далі.</p>`,
+          s.amHost ? btn('Далі', 'data-host="next"') : '');
       }
       case 'guess':
         return `${H('Шанс убивці')}${ransom('Тиша в залі', 70, 'position:absolute;left:0;right:0;top:220px')}<div class="r-abs r-hint" style="left:0;right:0;top:340px;text-align:center">${many(s) ? 'Кожен із убивць може назвати місце. Хтось вгадає — вони перемогли. Хто помилиться — вибуває.' : 'Убивця може назвати місце. Вгадає — перемога. Помилиться — програш.'}</div>${skip()}`;
@@ -288,14 +387,13 @@ const RP = (() => {
       case 'end': {
         const e = s.end, spyWon = e.winner === 'spy', ks = e.spyIds, mk = ks.length > 1;
         const guess = endGuess(s, e);
-        // кілька вбивць: менші фото з ролями, сходинкою в лівій колонці
-        const ph = mk ? { w: ks.length > 2 ? 150 : 180, h: ks.length > 2 ? 100 : 130 } : { w: 250, h: 190 };
-        const pics = ks.map((id, i) => `<div class="r-abs" style="left:${mk ? 40 + (i % 2) * 170 : 70}px;top:${mk ? 140 + i * (ks.length > 2 ? 150 : 190) : 170}px;z-index:${12 + i}">${pola(s, id, { ...ph, r: mk ? tilt(i) : -6, pin: false, extra: i ? '' : `<img src="${A}handprint.webp" alt="" style="position:absolute;left:${ph.w - 90}px;top:10px;width:${mk ? 60 : 90}px;transform:rotate(20deg);opacity:.9;z-index:6">` })}${mk ? `<span class="r-dymo blk r-role">${esc(roleOf(s, id))}</span>` : ''}</div>`).join('');
-        return `${H(e.location)}${ransom('Справу закрито', 52, 'position:absolute;left:0;right:0;top:60px')}
-          ${paper('tall', `<div class="r-typed">${dropcap(rp.plan)}</div><div class="r-remind">${guess}${['wrong', 'guessed'].includes(e.reason) ? '' : ' ' + esc(reasonOf(s, e.reason))}</div>`, { r: -1, label: 'як було задумано', st: 'position:absolute;left:420px;top:150px;width:780px' })}
-          ${pics}
-          <img class="r-abs r-sticker" src="${A}det-squint.webp" alt="" style="left:${mk ? 300 : 290}px;top:${mk ? 520 : 300}px;width:${mk ? 120 : 150}px;transform:rotate(7deg);z-index:20">${mk ? `<div class="r-abs" style="left:40px;top:96px">${dymo(endTag(spyWon, true), spyWon ? 'blk' : '')}</div>` : `<div class="r-abs" style="left:76px;top:470px;width:320px">${dymo(endTag(spyWon, false), spyWon ? 'blk' : '')}<div class="r-who">${esc(roleOf(s, ks[0]))}</div><div class="r-next" style="font-size:16px">Локація: ${esc(e.location)}</div></div>`}
-          ${s.amHost ? `<div class="r-actions" style="display:flex;gap:16px;align-items:center;width:520px"><button class="r-link" data-host="lobby" style="margin:0">У лобі</button><div style="flex:1">${btn('Нова справа', 'data-host="start"')}</div></div>` : ''}`;
+        const pictures = ks.map((id, i) => `<div class="r-pw">${pola(s, id, { w: 0, h: mk ? 80 : 154, r: tilt(i), pin: false })}<span class="r-dymo blk r-role">${esc(roleOf(s, id))}</span></div>`).join('');
+        return tvPage(H('Справу закрито'),
+          `${ransom('Справу закрито', 46)}<div class="r-tv-columns r-tv-final">
+          <div><p>${dymo(endTag(spyWon, mk), spyWon ? 'blk' : '')}</p><div class="r-wall" style="--c:${mk ? 2 : 1}">${pictures}</div></div>
+          <div>${paper('tall', `<h2>Локація: ${esc(e.location)}</h2><div class="r-typed">${dropcap(rp.plan)}</div><div class="r-remind">${guess}${['wrong', 'guessed'].includes(e.reason) ? '' : ' ' + esc(reasonOf(s, e.reason))}</div>`, { label: 'як було задумано' })}
+          ${records(s)}</div></div>`,
+          s.amHost ? `<button class="r-ticket" data-host="lobby">У лобі</button>${btn('Нова справа', 'data-host="start"')}` : '');
       }
     }
     return H('');
@@ -327,14 +425,26 @@ const RP = (() => {
   function canvas(W, H) { const d = 2, c = document.createElement('canvas'); c.width = W * d; c.height = H * d; c.style.width = W + 'px'; c.style.height = H + 'px'; c.getContext('2d').scale(d, d); return c; }
   async function drawPaper(el) {
     const k = Object.keys(PK).find(c => el.classList.contains(c)), P = PK[k], img = await loadImg(urlOf(el));
-    if (!img || !el.isConnected) return el.classList.add('ready');
-    const s = el.offsetWidth / img.width;
+    if (!el.isConnected) return;
+    if (!img) { el.classList.add('ready', 'r-paper-fallback'); return; }
+    const W = el.offsetWidth;
+    if (!W) return;
+    const s = W / img.width;
     el.style.padding = P.pad.map(v => Math.round(v * s) + 'px').join(' ');
-    const W = el.offsetWidth, H = Math.max(el.offsetHeight, (P.sl[0] + P.sl[2]) * s + 4);
-    el.style.minHeight = H + 'px';
-    const c = canvas(W, H); slice(c.getContext('2d'), img, P.sl, W, H, s);
-    el.querySelectorAll(':scope>canvas').forEach(x => x.remove()); el.prepend(c); el.classList.add('ready');
+    el.style.minHeight = Math.ceil((P.sl[0] + P.sl[2]) * s + 4) + 'px';
+    const H = el.offsetHeight;
+    const old = el.querySelector(':scope>canvas');
+    if (old?.width === W * 2 && old.height === H * 2) return;
+    const c = canvas(W, H);
+    slice(c.getContext('2d'), img, P.sl, W, H, s);
+    old?.remove();
+    el.prepend(c);
+    el.classList.add('ready');
   }
+  const watchedPapers = new Set();
+  const paperObserver = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(entries => {
+    entries.forEach(({ target }) => drawPaper(target));
+  });
   async function drawCard(card) {
     const img = await loadImg(urlOf(card));
     if (!img || !card.isConnected) return card.classList.add('ready');
@@ -353,20 +463,27 @@ const RP = (() => {
   }
   function mount(root) {
     if (!document.getElementById('r-svg')) { const d = document.createElement('div'); d.id = 'r-svg'; d.innerHTML = SVG; document.body.append(d); }
-    const go = () => { root.querySelectorAll('.r-paper').forEach(drawPaper); root.querySelectorAll('.r-card').forEach(drawCard); fitWho(root); };
+    for (const el of watchedPapers) {
+      if (!el.isConnected) { paperObserver.unobserve(el); watchedPapers.delete(el); }
+    }
+    root.querySelectorAll('.r-paper').forEach(el => {
+      if (!paperObserver) return drawPaper(el);
+      if (!watchedPapers.has(el)) { watchedPapers.add(el); paperObserver.observe(el); }
+    });
+    const go = () => { root.querySelectorAll('.r-card').forEach(drawCard); fitWho(root); };
     document.fonts && document.fonts.status !== 'loaded' ? document.fonts.ready.then(go) : go();
     tickClock();
   }
   // годинник у шапці й на обговоренні; кнопка уточнення оживає за кілька секунд
   function tickClock() {
-    const l = Timer.left();
+    const l = Timer.left({ showPaused: true });
     document.querySelectorAll('[data-clock]').forEach(el => {
       if (l == null) { el.textContent = ''; return; }
       const s = Math.ceil(l / 1000); el.textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; el.classList.toggle('low', s <= 10);
     });
     const left = afterAt.t - Date.now();
     document.querySelectorAll('[data-wait]').forEach(b => {
-      b.disabled = left > 0;
+      b.disabled = left > 0 || 'pending' in b.dataset;
       const sp = b.querySelector('span'); if (!sp) return;
       if (!b.dataset.label) b.dataset.label = sp.textContent;
       sp.textContent = left > 0 ? `${b.dataset.label} · ${Math.ceil(left / 1000)}` : b.dataset.label;
@@ -379,11 +496,17 @@ const RP = (() => {
     let el = document.getElementById('rpNote');
     if (!el) {
       el = document.createElement('div'); el.id = 'rpNote';
-      el.innerHTML = `<div class="nt" role="button" aria-label="Мої нотатки"><span></span></div><div class="r-pencil"></div>
+      el.innerHTML = `<div class="nt" role="button" tabindex="0" aria-label="Мої нотатки"><span></span></div><div class="r-pencil"></div>
         <div class="nb"><div class="ttl"><span>мої нотатки</span><button type="button">згорнути ↓</button></div><textarea aria-label="Мої нотатки"></textarea></div>`;
       document.body.append(el);
-      el.querySelector('.nt').onclick = () => { el.classList.add('open'); el.querySelector('textarea').focus(); };
-      el.querySelector('.ttl button').onclick = () => el.classList.remove('open');
+      const opener = el.querySelector('.nt');
+      opener.onclick = () => { el.classList.add('open'); el.querySelector('textarea').focus(); };
+      opener.onkeydown = e => {
+        if (e.key !== 'Enter' && e.key !== ' ') return;
+        e.preventDefault();
+        opener.click();
+      };
+      el.querySelector('.ttl button').onclick = () => { el.classList.remove('open'); opener.focus(); };
       el.querySelector('textarea').oninput = e => { store.set('rp_notes', { game: el.dataset.game, text: e.target.value }); peek(el); };
     }
     el.hidden = !show;
@@ -400,13 +523,21 @@ const RP = (() => {
   const peek = el => { const t = el.querySelector('textarea').value.trim().split('\n').pop(); el.querySelector('.nt span').textContent = t || 'нотатки…'; };
 
   // досьє ще раз (кнопка «досьє» в шапці)
-  function showDossier(s, m, leave) {
-    const o = document.createElement('div'); o.className = 'r-ov';
-    o.innerHTML = `<div class="rpv">${idCard(s, m)}${dossierCard(m, s)}${btn('Сховати', 'data-x')}<button class="r-link" data-leave>Вийти з гри</button></div>`;
-    document.body.append(o); mount(o);
-    o.querySelector('[data-x]').onclick = () => o.remove();
-    o.querySelector('[data-leave]').onclick = () => { o.remove(); leave(); };
-    o.onclick = e => { if (e.target === o) o.remove(); };
+  function showDossier(s, m, leave, hold, opener) {
+    const o = document.createElement('div');
+    o.className = 'r-ov';
+    o.setAttribute('role', 'dialog');
+    o.setAttribute('aria-label', 'Досьє');
+    o.innerHTML = `<div class="rpv">${dossierCover(idCard(s, m))}${dossierCover(dossierCard(m, s))}${btn('Сховати', 'data-x')}<button class="r-ticket r-ticket-exit" data-leave>Вийти з гри</button></div>`;
+    $('#main').append(o);
+    mount(o);
+    bindCovers(o, hold);
+    o.querySelector('.r-cover').focus();
+    const close = () => { o.remove(); opener.focus(); };
+    o.querySelector('[data-x]').onclick = close;
+    o.querySelector('[data-leave]').onclick = () => { close(); leave(); };
+    o.onclick = e => { if (e.target === o) close(); };
+    o.onkeydown = e => { if (e.key === 'Escape') close(); };
   }
 
   // ---------- лобі: перемикач режимів ----------
@@ -431,43 +562,152 @@ const RP = (() => {
   }
   function startOk(s) { return s.settings.mode !== 'roleplay' || (s.players.filter(p => p.online).length >= (s.rpRange || [4])[0] && s.players.length <= (s.rpRange || [0, 12])[1]); }
   // лобі рольового режиму: код справи, QR, підозрювані на стіні, кнопка ведучого
-  function lobby(s, m, qr) {
-    const ps = s.players, n = ps.length, [a, b] = s.rpRange || [4, 12], ed = s.amHost, host = ps.find(p => p.id === s.hostId) || { name: '?' };
-    const k = n >= 9 ? 3 : n >= 7 ? 2 : 1, ok = startOk(s);
-    const need = n < a ? `Потрібно ще ${a - n}: сценарії — від ${a} до ${b} гравців.` : n > b ? `Забагато: сценарії — до ${b} гравців.` : `Серед вас ${k === 1 ? 'один убивця' : k === 2 ? 'двоє вбивць' : 'троє вбивць'}.`;
-    const tabs = `<div class="home-tabs r-ltabs" role="tablist">${[['classic', 'Класика'], ['roleplay', 'Рольовий']].map(([x, l]) => `<button role="tab" class="${x === 'roleplay' ? 'on' : ''}" ${ed && x !== 'roleplay' ? `data-mode="${x}"` : ''} ${ed ? '' : 'disabled'} aria-selected="${x === 'roleplay'}">${l}</button>`).join('')}</div>`;
-    return `${tabs}
-      <div class="r-center" style="margin-top:4px">${dymo('код справи', 'blk', '--r:-1.5deg')}</div>
-      ${ransom(s.code, 54, 'margin-top:-2px')}
-      ${paper('tack', `<div class="r-lqr">${qr}</div>
-        <div class="r-typed r-center" style="font-size:14.5px">Друзі сканують код або відкривають посилання — з будь-якої мережі.</div>
-        <div class="r-lrow"><button class="r-join" id="shareBtn">Поділитися</button><button class="r-join" id="copyBtn">Скопіювати</button></div>`, { r: 1.2, st: 'margin:0 18px' })}
-      <div class="r-lhead"><span>Підозрювані · ${n} / ${s.maxPlayers}</span><span>${need}</span></div>
-      <div class="r-wall" style="--c:${n > 6 ? 3 : 2}">${ps.map((p, i) => `<div class="r-pw ${p.online ? '' : 'r-offl'}">${pola(s, p.id, { w: 0, h: 84, r: tilt(i), meId: m.id })}${p.id === s.hostId ? dymo('ведучий', '', 'position:absolute;left:-6px;top:16px;transform:rotate(-5deg);font-size:10px;padding:3px 7px 2px;z-index:3') : ''}${p.id === m.id ? `<button class="r-silbtn" data-sil="${silOf(s, p.id) % 6 + 1}" aria-label="Змінити силует">↻ інший силует</button>` : ''}${ed && p.id !== m.id ? `<button class="r-kick" data-kick="${p.id}" aria-label="Прибрати ${esc(p.name)}">×</button>` : ''}</div>`).join('')}</div>
-      <div class="r-grow"></div>
-      ${foot(`${ed ? btn(`Відкрити справу · ${n}`, `data-rp="start" ${ok ? '' : 'disabled'}`) : `<div class="r-hint r-center">Чекаємо, поки ${esc(host.name)} відкриє справу.</div>`}
-        <div class="r-llinks"><button class="r-link" id="soundBtn">${Sound.on ? 'Звук: увімкнено' : 'Звук: вимкнено'}</button><button class="r-link" id="homeBtn">Мої кімнати</button><button class="r-link" id="leaveBtn">Вийти з кімнати</button></div>
-        <div class="r-mono r-center" style="margin:14px 0 0;font-weight:400;font-size:11.5px">Великий екран: ${esc(location.host)}/screen, код ${esc(s.code)}</div>`, true)}`;
+  const scoreKey = s => s.players.some(p => p.score) ? JSON.stringify(s.players.map(p => [p.id, p.name, p.score])) : '';
+  function scoreRecord(s) {
+    const scores = R.scores(s);
+    return scores ? `<details class="r-record"><summary>Рахунок</summary>${scores}</details>` : '';
   }
-  // лобі на великому екрані (сцена 1280×720)
-  function tvLobby(s, qr, link, extra = '') {
-    const ps = s.players, n = ps.length, [a, b] = s.rpRange || [4, 12], ed = s.amHost;
-    const k = n >= 9 ? 3 : n >= 7 ? 2 : 1, ok = startOk(s);
-    const need = n < a ? `Потрібно ще ${a - n}: сценарії — від ${a} до ${b} гравців.` : n > b ? `Забагато: сценарії — до ${b} гравців.` : `Серед вас ${k === 1 ? 'один убивця' : k === 2 ? 'двоє вбивць' : 'троє вбивць'}.`;
-    const tabs = `<div class="home-tabs r-ltabs" role="tablist" style="position:absolute;left:40px;top:28px;width:380px">${[['classic', 'Класика'], ['roleplay', 'Рольовий']].map(([x, l]) => `<button role="tab" class="${x === 'roleplay' ? 'on' : ''}" ${ed && x !== 'roleplay' ? `data-mode="${x}"` : ''} ${ed ? '' : 'disabled'}>${l}</button>`).join('')}</div>`;
-    const cols = n > 8 ? 4 : n > 4 ? 4 : Math.max(n, 2);
-    return `${tabs}
-      <div style="position:absolute;left:40px;top:112px;width:380px">
-        <div class="r-center">${dymo('код справи', 'blk', '--r:-1.5deg')}</div>
-        ${ransom(s.code, 76, 'margin-top:4px')}
-        ${paper('tack', `<div class="r-lqr" style="width:190px">${qr}</div><div class="r-typed r-center" style="font-size:19px">${esc(link)}</div>${extra}`, { r: 1.5, st: 'margin-top:18px' })}
+  function records(s, lobby = false) {
+    const scores = scoreRecord(s), votes = R.votes(s);
+    return `<div class="r-records">
+      ${lobby ? `<div data-r-lobby-scores="${esc(scoreKey(s))}">${scores}</div>` : scores}
+      ${votes ? `<details class="r-record"><summary>Розбір голосів</summary>${votes}</details>` : ''}
+      <div class="r-record r-record-archive">${R.history(s, 'Архів справ')}</div>
+    </div>`;
+  }
+  function lobbySettings(s) {
+    const paces = [[0.67, 'Швидко'], [1, 'Звичайно'], [1.5, 'Повільно']];
+    const pace = paces.find(([value]) => value === s.settings.pace) || paces[1];
+    return `<details class="r-record r-lobby-setting">
+      <summary><span>Темп</span><small class="r-pace-current">${pace[1]}</small></summary>
+      <div class="r-pace">${paces.map(([value, label]) => `<button class="r-ticket" aria-pressed="${pace[0] === value}" ${s.amHost ? `data-pace="${value}"` : 'disabled'}>${label}</button>`).join('')}</div>
+    </details>
+    <details class="r-record r-lobby-setting"><summary>Правила гри</summary>
+      <p>Мирні знають тему й локацію, а «злочинець» (шпигун) знає лише тему.</p>
+      <p>Режим для 4–12 гравців. Кожен сценарій написаний під точну кількість гравців.</p>
+      <p>Убивць стільки ж, скільки шпигунів у класиці: на 4–6 гравців один, на 7–8 двоє, на 9–12 троє.</p>
+      <p><b>Хід партії:</b> зачин → посвідчення й досьє → імена → сцени сценарію (гравців кличуть на розповідь) → обговорення → голосування → шанс убивць назвати локацію → додатковий раунд → наступне голосування → «як було задумано».</p>
+    </details>`;
+  }
+  function lobbyColumns(s, m) {
+    if (m) return 2;
+    const n = s.players.length;
+    return n === 7 || n === 8 ? 4 : Math.min(6, Math.max(2, n));
+  }
+  const onlineCount = s => s.players.filter(p => p.online).length;
+  function lobbyCard(s, p, i, m) {
+    const self = p.id === m?.id, host = p.id === s.hostId;
+    return `<div class="r-pw r-arrival${p.online ? '' : ' r-offl'}" style="--arrival:${Math.min(i, 5) * 24}ms"
+        data-lobby-player="${p.id}" data-lobby-name="${esc(p.name)}">
+      ${pola(s, p.id, { w: 0, h: m ? 76 : 66, r: tilt(i) / 2 })}
+      <span class="r-offline" ${p.online ? 'hidden' : ''}>Поза мережею</span>
+      ${self || host ? `<div class="r-lobby-badges">${self ? '<span>Ти</span>' : ''}${host ? '<span>Ведучий</span>' : ''}</div>` : ''}
+      ${self ? `<button class="r-ticket r-silbtn" data-lobby-sil="${silOf(s, p.id) % 6 + 1}" aria-label="Змінити силует">↻ інший силует</button>` : ''}
+      ${s.amHost && !host && !self ? `<button class="r-kick" data-kick="${p.id}" aria-label="Прибрати ${esc(p.name)}">×</button>` : ''}
+      </div>`;
+  }
+  function lobbyRoster(s, m) {
+    const n = s.players.length, min = (s.rpRange || [4])[0];
+    return `<div class="r-lhead"><h2>Підозрювані <strong data-r-lobby-count>${n} / ${s.maxPlayers}</strong></h2>
+      <span>У мережі: <b data-r-lobby-online>${onlineCount(s)}</b> · мінімум&nbsp;${min}</span></div>
+      <div class="r-wall r-lobby-wall" style="--c:${lobbyColumns(s, m)}">${s.players.map((p, i) => lobbyCard(s, p, i, m)).join('')}</div>
+      <p class="r-hint" data-r-lobby-empty ${n ? 'hidden' : ''}>Поки нікого… Чекаємо перших.</p>`;
+  }
+  function updateLobby(root, s, m) {
+    const wall = root.querySelector('.r-lobby-wall');
+    const key = JSON.stringify(s.players.map(p => [p.id, p.name, p.online]));
+    let rebind = false;
+    if (key !== wall.dataset.rosterKey) {
+      wall.dataset.rosterKey = key;
+      const cards = new Map([...wall.children].map(card => [card.dataset.lobbyPlayer, card]));
+      const ids = new Set(s.players.map(p => p.id));
+      for (const [id, card] of cards) if (!ids.has(id)) card.remove();
+      const template = document.createElement('template');
+      let cursor = wall.firstElementChild;
+      s.players.forEach((p, i) => {
+        const previous = cards.get(p.id);
+        let card = previous;
+        if (!card || card.dataset.lobbyName !== p.name) {
+          template.innerHTML = lobbyCard(s, p, i, m);
+          card = template.content.firstElementChild;
+          if (previous) {
+            card.classList.remove('r-arrival');
+            previous.replaceWith(card);
+            if (cursor === previous) cursor = card;
+          }
+          rebind = true;
+        }
+        card.classList.toggle('r-offl', !p.online);
+        card.querySelector('.r-offline').hidden = p.online;
+        card.querySelector('.r-pola .ph').dataset.n = `№ ${i + 1}`;
+        if (card !== cursor) wall.insertBefore(card, cursor);
+        cursor = card.nextElementSibling;
+      });
+      wall.style.setProperty('--c', lobbyColumns(s, m));
+      root.querySelector('[data-r-lobby-count]').textContent = `${s.players.length} / ${s.maxPlayers}`;
+      root.querySelector('[data-r-lobby-online]').textContent = onlineCount(s);
+      root.querySelector('[data-r-lobby-empty]').hidden = s.players.length > 0;
+      const start = root.querySelector('[data-lobby-eligible]');
+      if (start) {
+        const eligible = startOk(s);
+        start.dataset.lobbyEligible = eligible;
+        if (!('pending' in start.dataset) || !eligible) start.disabled = !eligible;
+        start.firstElementChild.textContent = `Відкрити справу · ${onlineCount(s)}`;
+      }
+      const host = root.querySelector('[data-r-lobby-waiting]');
+      if (host) host.textContent = Pl(s, s.hostId).name;
+    }
+    syncLobbySilhouettes(root, s.players);
+    const scores = root.querySelector('[data-r-lobby-scores]');
+    const currentScores = scoreKey(s);
+    if (scores.dataset.rLobbyScores !== currentScores) {
+      const open = scores.firstElementChild?.open;
+      scores.dataset.rLobbyScores = currentScores;
+      scores.innerHTML = scoreRecord(s);
+      if (open && scores.firstElementChild) scores.firstElementChild.open = true;
+      rebind = true;
+    }
+    return rebind;
+  }
+  function rpTabs(s) {
+    return `<div class="home-tabs r-ltabs" role="tablist"><button role="tab" aria-selected="false" ${s.amHost ? 'data-mode="classic"' : 'disabled'}>Класика</button><button class="on" role="tab" aria-selected="true" ${s.amHost ? '' : 'disabled'}>Рольовий</button></div>`;
+  }
+  function lobbyStart(s, attr) {
+    const online = s.players.filter(p => p.online).length;
+    return s.amHost ? btn(`Відкрити справу · ${online}`, `${attr}="start" data-lobby-eligible="${startOk(s)}" ${startOk(s) ? '' : 'disabled'}`) : '';
+  }
+  function lobbyInvite(link, actions = '') {
+    const qr = qrSvg(link, { margin: 24, title: 'QR для входу в кімнату' });
+    return `<section class="r-lobby-qr" aria-label="Запрошення">${paper('tack', `<div class="r-invite-layout">
+      <div class="r-lqr">${qr}</div>
+      <div class="r-invite-copy">
+        <p class="r-invite-caption"><strong>Скануйте, щоб увійти</strong><span>Або введіть код справи в грі.</span></p>
+        ${actions}
       </div>
-      <div style="position:absolute;left:480px;right:40px;top:40px">
-        ${ransom('Збір підозрюваних', 46, 'justify-content:flex-start')}
-        <div class="r-lhead" style="font-size:16px;margin:16px 0 22px"><span>Підозрювані · ${n} / ${s.maxPlayers}</span><span style="font-size:22px">${need} Скануйте код і заходьте.</span></div>
-        ${n ? `<div class="r-wall" style="--c:${cols};gap:26px 22px">${ps.map((p, i) => `<div class="r-pw ${p.online ? '' : 'r-offl'}">${pola(s, p.id, { w: 0, h: n > 8 ? 86 : 110, r: tilt(i) })}</div>`).join('')}</div>` : '<div class="r-hint">Поки нікого… Чекаємо перших.</div>'}
+    </div>`)}</section>`;
+  }
+  function lobby(s, m, link) {
+    const actions = '<div class="r-lrow"><button class="r-ticket" id="shareBtn">Поділитися</button><button class="r-ticket" id="copyBtn">Скопіювати</button></div>';
+    return `<div class="r-lobby-header">${rpTabs(s)}${chatButton()}</div>
+      ${notice(s)}
+      <div class="r-center r-case-label">${dymo('код справи', 'blk', '--r:-1.5deg')}</div>
+      <div class="r-lobby-code">${ransom(s.code, 54, 'margin-top:-2px')}</div>
+      ${lobbyInvite(link, actions)}
+      ${lobbyRoster(s, m)}
+      ${lobbySettings(s)}
+      ${foot(`${records(s, true)}
+        <div class="r-lobby-start">${lobbyStart(s, 'data-rp') || `<div class="r-hint r-center">Чекаємо, поки <b data-r-lobby-waiting>${esc(Pl(s, s.hostId).name)}</b> відкриє справу.</div>`}</div>
+        <div class="r-center"><a class="r-ticket r-screen-link" href="/screen?r=${encodeURIComponent(s.code)}">Великий екран →</a></div>
+        <div class="r-llinks"><button class="r-ticket" id="homeBtn">Мої кімнати</button>${leaveLink()}</div>`, true)}`;
+  }
+  function tvLobby(s, link, extra = '') {
+    return tvPage(rpTabs(s), `${notice(s)}<div class="r-tv-columns r-tv-lobby">
+      <div class="r-tv-lobby-invite"><div class="r-center">${dymo('код справи', 'blk')}</div><div class="r-lobby-code">${ransom(s.code, 54)}</div>
+        ${lobbyInvite(link, extra)}
+        ${lobbySettings(s)}
       </div>
-      ${ed ? `<div class="r-actions">${btn(`Відкрити справу · ${n}`, `data-host="start" ${ok ? '' : 'disabled'}`)}</div>` : ''}`;
+      <div>${ransom('Збір підозрюваних', 42)}${lobbyRoster(s)}${records(s, true)}</div>
+      </div>`, soundLinks() + lobbyStart(s, 'data-host'));
   }
   // перемикач режимів на стартовому екрані (і в газеті, і в справі)
   function homeTabs(mode) {
@@ -479,6 +719,23 @@ const RP = (() => {
       ${rp ? `<p class="fine">Рольовий: серед вас убивця (з 7 гравців двоє, з 9 — троє) — він знає тему, але не пам'ятає місця. Кожен отримує роль і досьє, ведучий читає сцени. Сценарій під вашу кількість гравців: від ${a} до ${b}${n && (n < a || n > b) ? ` — <b class="acc">зараз ${n}</b>` : ''}.</p>` : ''}`;
   }
 
-  return { phone, tv, mount, note, showDossier, lobbyTabs, home, homeTabs, lobby, tvLobby,
+  function tvConfetti(stage) {
+    if (!matchMedia('(prefers-reduced-motion: no-preference)').matches) return;
+    const layer = document.createElement('div');
+    layer.className = 'r-tv-scraps';
+    layer.setAttribute('aria-hidden', 'true');
+    layer.innerHTML = Array.from({ length: 22 }, () => {
+      const inset = 7 + Math.random() * 15;
+      const size = 6 + Math.random() * 7;
+      const duration = 2800 + Math.random() * 950;
+      const delay = Math.random() * 650;
+      const drift = Math.random() * 10 - 5;
+      return `<i style="--x:${inset}px;--size:${size}px;--duration:${duration}ms;--delay:${delay}ms;--drift:${drift}px"></i>`;
+    }).join('');
+    stage.prepend(layer);
+    setTimeout(() => layer.remove(), 4500);
+  }
+
+  return { phone, tv, mount, note, showDossier, bindCovers, runAction, runTurnAction, bindTvActions, bindSound, lobbyTabs, home, homeTabs, lobby, tvLobby, updateLobby, tvConfetti,
     stepOf: s => step.game === s.game && step.dossier, nextStep: s => { step = { game: s.game, dossier: true }; }, startOk };
 })();
