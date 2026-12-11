@@ -18,8 +18,9 @@
     <span class="masthead">Вечірній Шпигун</span>
     <span id="ringSlot"></span>
   </div>
-  <div class="strip"><span id="stripL">Вечірній випуск</span><span id="themeChip">❧ Великий екран ❧</span><span>Ціна: 1 підозра</span></div>
+  <div class="strip"><span id="stripL">Вечірній випуск</span><span id="themeChip">❧ Великий екран ❧</span><a class="linkbtn tv-home-link" href="/">← На головну</a></div>
 </header>
+<a class="r-ticket r-tv-home-link r-tv-compact-home" id="compactHome" href="/">← На головну</a>
 <main class="wrap" id="main"></main>
 <footer class="tv-foot" id="foot" hidden></footer>
 <script src="/qrcode.js"></script>
@@ -34,10 +35,22 @@ const urlRoom = normalizeRoomCode(new URLSearchParams(location.search).get('r'))
 let lastPhaseKey = '', lastFootKey = '';
 let ROOM = '', KEY = '', st = null, live = null, lastKey = '', urlIdx = 0;
 let newRoomMode = 'classic';
+let leavingScreen = false;
 const P = id => R.P(st, id);
 const act = (action, extra = {}) => postApi({ action, room: ROOM, key: KEY, ...extra }).then(r => { if (r.error) toast(r.error); if (live) live.refresh(); return r; });
 
 fetch(API + '/exists', { cache: 'no-store' }).catch(() => {});   // будимо сервер одразу при відкритті сторінки
+
+document.addEventListener('click', e => {
+  const home = e.target.closest('a.tv-home-link, a.r-tv-home-link');
+  if (!home || e.defaultPrevented) return;
+  store.set('spy_screen', null);
+  if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+  e.preventDefault();
+  leavingScreen = true;
+  if (live) live.stop();
+  location.replace(home.href);
+});
 
 function landing(msg) {
   $('#foot').hidden = true; lastKey = 'landing';
@@ -85,6 +98,7 @@ async function createRoom() {
       const settings = await postApi({ action: 'settings', room: r.room, key: r.key, settings: { mode } });
       if (settings.error) toast('Не вдалося підтвердити режим. Перевір перемикач у лобі.');
     }
+    if (leavingScreen) return;
     store.set('spy_screen', { room: r.room, key: r.key });
     await open(r.room);
   } finally {
@@ -95,6 +109,7 @@ async function open(code) {
   const saved = store.get('spy_screen');
   ROOM = code; KEY = saved && saved.room === code ? saved.key : '';
   const ex = await fetch(`${API}/exists?room=${code}&key=${KEY}`).then(r => r.json()).catch(() => ({}));
+  if (leavingScreen) return;
   if (!ex.ok) { history.replaceState(null, '', '/screen'); return landing('Кімнату ' + code + ' не знайдено.'); }
   if (!ex.host) KEY = '';
   history.replaceState(null, '', '/screen?r=' + code);
@@ -109,27 +124,6 @@ function joinLink() {
   return base + '?r=' + st.code;
 }
 
-// ---------- дошка доказів: збираємо все, що відкрилося за партію ----------
-let EV = { game: '' };
-const hashStr = t => [...t].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 0);
-function collect(s) {
-  if (EV.game !== s.game) EV = { game: s.game, emo: {}, item: {}, word: {}, img: {}, yn: null, sc: null };
-  if (s.emojis) Object.assign(EV.emo, s.emojis);
-  if (s.items) s.items.forEach(i => { if (i.by) EV.item[i.by] = i.e + ' ' + i.n; });
-  if (s.words) Object.assign(EV.word, s.words);
-  if (s.drawings) Object.entries(s.drawings).forEach(([k, v]) => { if (v) EV.img[k] = v; });
-  if (s.scenes) Object.entries(s.scenes).forEach(([k, v]) => { if (v && !EV.img[k]) EV.img[k] = v; });
-}
-function board(s) {
-  const ps = s.players.filter(p => !p.left);
-  const rows = ps.map(p => {
-    const bits = [EV.emo[p.id] && `<span class="ev-emo">${esc(EV.emo[p.id])}</span>`, EV.item[p.id] && `<span>${esc(EV.item[p.id])}</span>`, EV.word[p.id] && `<span>«${esc(EV.word[p.id])}»</span>`].filter(Boolean).join('');
-    return `<div class="ev-row ${p.alive ? '' : 'off'}">${EV.img[p.id] ? `<img src="${EV.img[p.id]}" alt="" data-zoom>` : av(p)}<div><b>${esc(dn(p))}</b>${bits ? `<div class="ev-bits">${bits}</div>` : ''}</div></div>`;
-  }).join('');
-  return `<aside class="evidence"><div class="sec-head"><span>Дошка доказів</span></div>${rows}</aside>`;
-}
-const split = html => `<div class="tv-split"><div class="tv-mainc">${html}</div>${board(st)}</div>`;
-
 function view() {
   const s = st, cur = s.order ? s.order[s.idx] : null;
   switch (s.phase) {
@@ -140,8 +134,9 @@ function view() {
           <div class="ad"><span class="cl-top">Оголошення</span><span class="ad-sub">Шукаємо агентів!</span><span class="cl-sub">Пароль до дверей:</span><span class="code">${esc(s.code)}</span></div>
           <div class="qr">${qrSvg(link)}</div>
           ${isLocalHost && (s.lanUrls || []).length > 1 ? `<button class="linkbtn" id="nextUrl">Телефони не відкривають? Інша адреса</button>` : ''}
+          <button class="linkbtn" id="soundBtn">${Sound.on ? ICON.sound + 'Звук увімкнено' : ICON.mute + 'Звук вимкнено'}</button>
         </div>
-        <div style="display:grid;gap:18px;align-content:start">
+        <div class="tv-lobby-content">
           ${RP.lobbyTabs(s)}
           ${s.notice ? `<div class="banner">${esc(s.notice)}</div>` : ''}
           <h1 class="headline left">${ransom('Збір товариства', 46)}<small>Скануйте QR або введіть код у грі. ${s.settings.mode === 'roleplay' ? `Рольова справа: від ${(s.rpRange || [4])[0]} до ${(s.rpRange || [0, 12])[1]} гравців, ${s.spies > 1 ? `серед вас <b class="acc">${s.spies === 3 ? 'троє' : 'двоє'} вбивць</b>` : 'від 7 — двоє вбивць, від 9 — троє'}.` : s.spies > 1 ? `У грі буде <b class="acc">${s.spies === 3 ? 'три' : 'два'} шпигуни</b>.` : 'Від 3 до 12 гравців, від 7 — два шпигуни, від 9 — три.'}</small></h1>
@@ -149,10 +144,10 @@ function view() {
           <div class="plist cols">${s.players.length ? s.players.map((p, i) => `
             <div class="prow ${p.online ? '' : 'off'}" data-lobby-player="${p.id}" style="--i:${i}">${lobbyPortrait(lobbySilhouette(p, i))}<span class="nm">${esc(p.name)}</span><span class="lead"></span>${p.id === s.hostId ? '<span class="tag">♛ редактор</span>' : ''}
             ${s.amHost ? `<button class="x" data-kick="${p.id}" aria-label="Прибрати">${ICON.close}</button>` : ''}</div>`).join('') : '<p class="fine">Поки нікого… Чекаємо перших агентів.</p>'}</div></section>
-          ${R.settings(s)}
+          <details class="setting-group tv-settings" data-setting-group="Налаштування номера"><summary><span>Налаштування номера</span></summary>
+            <div class="setting-body">${R.settings(s)}</div></details>
           ${R.scores(s)}
           ${R.history(s)}
-          <button class="linkbtn" id="soundBtn" style="justify-self:start">${Sound.on ? ICON.sound + 'Звук увімкнено' : ICON.mute + 'Звук вимкнено'}</button>
         </div></div>`;
     }
     case 'roles': return `<div class="tv-wait"><span class="stamp big">Цілком таємно</span><h1 class="headline">${ransom('Секретно!', 64)}<span>Пакет доставлено</span><small>Натисніть і тримайте вирізку на телефоні. Не показуйте сусідам.</small></h1></div>`;
@@ -160,10 +155,10 @@ function view() {
       <div style="max-width:800px;width:100%;margin:0 auto">${R.namelist(s)}</div>`;
     case 'namesReveal': return `${R.phaseTag(s)}<h1>Хто тут зібрався?</h1>${R.names(s)}`;
     case 'questions': {
-      const idea = QIDEAS[(hashStr(s.game || '') + (s.qi || 0) * 7 + s.idx) % QIDEAS.length];
       const qa = s.settings.remote ? (R.qa(s) ? `<div class="tv-qa">${R.qa(s)}</div>` : '<p class="tv-qa-wait">Пишеться питання…</p>')
-        : `<div class="tv-qa"><p class="tv-qa-wait">Питання й відповідь — уголос</p><div class="idea"><span>Якщо бракує ідей</span>«${esc(idea)}»</div></div>`;
-      return split(`${R.phaseTag(s, `Допит · ${s.idx + 1} / ${s.order.length}`)}${R.pauseBanner(s)}${R.duel(s)}${qa}${R.order(s)}`);
+        : '<p class="tv-qa-wait">Питання й відповідь — уголос</p>';
+      return `${R.phaseTag(s, `Допит · ${s.idx + 1} / ${s.order.length}`)}<div class="tv-question">
+        ${R.pauseBanner(s)}${R.duel(s)}${qa}${R.order(s)}</div>`;
     }
     case 'drawing': return `<div class="tv-wait"><h1 class="headline">${ransom('Художники', 64)}<span>Малюємо локацію</span><small>Потім усі малюнки з'являться тут.</small></h1></div>`;
     case 'drawReveal': return `${R.phaseTag(s)}<h1>Галерея доказів</h1>${R.gallery(s)}`;
@@ -185,10 +180,11 @@ function view() {
     case 'adsReveal': return `${R.phaseTag(s)}<h1>Дрібні оголошення</h1>${R.fav(s, 'ads')}`;
     case 'headlineReveal': return `${R.phaseTag(s)}<h1>Головні новини дня</h1>${R.fav(s, 'headline')}`;
     case 'scene': return `<div class="tv-wait"><h1 class="headline">${ransom('Колаж', 64)}<span>Складаємо сцени</span><small>Кожен складає місце з 1–5 наліпок. Потім усі сцени з'являться тут.</small></h1></div>`;
-    case 'sceneReveal': return `${R.phaseTag(s)}<h1>Сцени</h1>${R.gallery(s, 'scenes')}`;
-    case 'vote': return split(`${R.phaseTag(s, 'Голосування № ' + (s.voteNo || 1))}${s.notice ? `<div class="banner">${esc(s.notice)}</div>` : ''}${R.needNote(s)}
-      <div class="wanted-head"><span class="kicker">★ ★ ★ Увага ★ ★ ★</span><h1>${ransom('Розшукується', 56)}</h1><span class="deck-line">шпигун · голосуйте на телефонах</span></div>
-      <div class="wanted-grid">${R.alive(s).filter(p => !s.cands || s.cands.includes(p.id)).map((p, i) => R.poster(s, p, { i })).join('')}</div>`);
+    case 'sceneReveal': return `${R.phaseTag(s, 'Сцени')}${R.gallery(s, 'scenes')}`;
+    case 'vote': return `${R.phaseTag(s, 'Голосування № ' + (s.voteNo || 1))}
+      ${s.notice || s.need > 1 ? `<div class="tv-vote-notices">${s.notice ? `<div class="banner">${esc(s.notice)}</div>` : ''}${R.needNote(s)}</div>` : ''}
+      <div class="wanted-head"><h1>${ransom('Розшукується', 36)}</h1><span class="deck-line">шпигун · голосуйте на телефонах</span></div>
+      <div class="wanted-grid">${R.alive(s).filter(p => !s.cands || s.cands.includes(p.id)).map((p, i) => R.poster(s, p, { i })).join('')}</div>`;
     case 'voteResult': {
       const bars = R.bars(s, { hideZero: true });
       return `${R.phaseTag(s, 'Вирок')}<div class="verdict-out">${R.outs(s)}<p class="deck-line">Хто вони насправді — редакція повідомить пізніше.</p></div>
@@ -199,7 +195,7 @@ function view() {
     case 'verdict': return `<div class="tv-wait"><h1 class="headline"><span>Шпигун каже:</span></h1>
       <div class="paper clip telegram"><div class="lbl">Телеграма</div><div class="val">«${esc(s.guess)}» стоп</div></div>
       <p class="deck-line">Мирні вирішують на телефонах, чи це правильно.</p></div>`;
-    case 'words': return split(`<div class="tv-wait">${s.notice ? `<div class="banner">${esc(s.notice)}</div>` : ''}<h1 class="headline">${ransom('Одне слово', 64)}<span>Остання колонка</span><small>Кожен пише одне слово про локацію.</small></h1></div>`);
+    case 'words': return `<div class="tv-wait">${s.notice ? `<div class="banner">${esc(s.notice)}</div>` : ''}<h1 class="headline">${ransom('Одне слово', 64)}<span>Остання колонка</span><small>Кожен пише одне слово про локацію.</small></h1></div>`;
     case 'wordsReveal': return `${R.phaseTag(s)}<h1>Слова на стіл</h1>${R.words(s)}`;
     case 'end': { const e = s.end, spyWon = e.winner === 'spy';
       return `<div class="tv-endgrid"><div>${R.front(s)}</div><div class="tv-end2">${R.scores(s)}${R.votes(s)}</div></div>`; }
@@ -218,7 +214,15 @@ function actions() {
 }
 
 // рольовий режим: сцена 1280×720, підганяємо під вікно
-const fitTv = () => { const v = $('.rpv.tv'); if (v) v.style.setProperty('--k', Math.min(innerWidth / 1280, innerHeight / 720)); };
+const fitTv = () => {
+  const stage = $('.rpv.tv');
+  if (!stage) return;
+  const linkBottom = $('#compactHome').getBoundingClientRect().bottom;
+  const topInset = linkBottom ? linkBottom + 8 : 0;
+  const scale = Math.min(innerWidth / 1280, Math.max(0, innerHeight - topInset) / 720);
+  stage.style.setProperty('--k', scale);
+  stage.style.top = Math.max(innerHeight / 2, topInset + 360 * scale) + 'px';
+};
 addEventListener('resize', fitTv);
 function renderRpLobby() {
   const s = st, link = joinLink();
@@ -246,7 +250,8 @@ function bindRpLobbyControls(root, s) {
 }
 function renderRp() {
   const s = st;
-  const key = JSON.stringify(['rp', s.game, s.phase, s.stage, s.idx, s.turnId, s.paused, s.rp.scene && s.rp.scene.i, s.notice, s.guess, s.amHost, s.players.map(p => [p.id, p.char, p.alive, p.left, p.score]), s.named, s.done, s.res, s.end && s.end.reason, s.history?.length]);
+  const key = JSON.stringify(['rp', s.game, s.phase, s.stage, s.idx, s.turnId, s.paused, s.rp.scene && s.rp.scene.i, s.notice, s.guess, s.amHost,
+    s.players.map(p => [p.id, p.char, p.alive, p.left, p.score, p.sil]), s.named, s.done, s.res, s.cands, s.rp.arrested, s.end && s.end.reason, s.history?.length]);
   if (key === lastKey) return Timer.tick();
   lastKey = key;
   const pk = s.game + s.phase + (s.stage || '') + (s.rp.scene ? s.rp.scene.i : '');
@@ -277,8 +282,9 @@ function render() {
     lastKey = key;
     const pk = s.game + s.phase + (s.stage || '');
     const fresh = pk !== lastPhaseKey; lastPhaseKey = pk;
-    collect(s);
+    const openSettings = fresh ? [] : R.openSettings($('#main'));
     $('#main').innerHTML = `<div class="screen-in page-${s.phase}">${s.phase !== 'lobby' && s.phase !== 'end' ? R.progress(s) : ''}${view()}</div>`;
+    R.restoreSettings($('#main'), openSettings);
     $('#main').querySelectorAll('[data-kick]').forEach(b => b.onclick = () => act('kick', { target: b.dataset.kick }));
     R.bindSettings($('#main'), s, act);
     if ($('#soundBtn')) $('#soundBtn').onclick = () => { Sound.toggle(); lastKey = ''; render(); };
@@ -288,9 +294,10 @@ function render() {
     if (s.phase === 'end' && fresh) confetti();
   }
   const done = new Set(s.done || []);
-  const foot = s.phase === 'lobby' ? '' : s.players.map(p => `<div class="prow ${done.has(p.id) ? 'done' : ''} ${p.alive ? '' : 'off'}">${av(p)}<span class="nm">${esc(dn(p))}</span></div>`).join('');
+  const foot = ['lobby', 'questions', 'sceneReveal'].includes(s.phase) ? '' : s.players.map(p => `<div class="prow ${done.has(p.id) ? 'done' : ''} ${p.alive ? '' : 'off'}">${av(p)}<span class="nm">${esc(dn(p))}</span></div>`).join('');
   const a = actions();
   $('#foot').hidden = !foot && !a;
+  $('#foot').classList.toggle('tv-foot-vote', s.phase === 'vote');
   const footer = foot + (a ? `<div class="actions">${a}</div>` : '');
   const footKey = JSON.stringify([s.code, s.game, s.phase, s.stage, s.qi, s.idx, footer]);
   if (footKey !== lastFootKey) {

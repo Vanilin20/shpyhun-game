@@ -88,8 +88,14 @@ const assert = (c, m) => { if (!c) { console.log('FAIL:', m); process.exitCode =
   for (const id of ids) await post({ action: 'vote', id, target: id === victim ? town[1] : victim });
   await wait(200);
   assert(hostV.phase === 'voteResult' && hostV.res.outs.includes(victim), 'арештували мирного');
+  const announcedArrests = hostV.res.outs;
   await next('voteResult'); await wait(200);
   assert(hostV.phase === 'guess' && views[spy].me.canGuess, 'шанс убивці назвати місце');
+  const refreshed = await fetch(`${BASE}/state?room=${ROOM}`).then(r => r.json());
+  const sameArrests = v => JSON.stringify(v.rp?.arrested) === JSON.stringify(announcedArrests);
+  assert(sameArrests(hostV) && sameArrests(views[victim]), 'ведучий і гравець бачать лише оголошені ID арешту');
+  assert(refreshed.phase === 'guess' && sameArrests(refreshed) && !refreshed.me && !refreshed.res &&
+    !refreshed.rp?.killers && !refreshed.rp?.plan, 'анонімний стан після оновлення показує оголошені ID без прихованих даних');
   await post({ action: 'skip', id: spy }); await wait(200);
   assert(hostV.phase === 'rpExtra' && hostV.rp.extra && hostV.rp.extra.host, 'не вдалося → додатковий раунд');
   assert(hostV.order.length === 5 && !hostV.order.includes(victim), 'у додатковому раунді говорять лише ті, хто в грі');

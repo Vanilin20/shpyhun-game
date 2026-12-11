@@ -260,11 +260,6 @@ const ROUND_NAME = { drawing: 'Малювання', items: 'Предмети', s
 const TIME_NAME = [['nameTurn', "Ім'я персонажа"], ['question', 'Одне питання'], ['drawing', 'Малювання'], ['explain', 'Пояснення предмета'], ['scene', 'Сцена'], ['emoji', 'Емодзі'],
   ['press', 'Газета'], ['vote', 'Голосування'], ['words', 'Одне слово'], ['guess', 'Шанс шпигуна']];
 const fmtSec = n => n >= 60 ? `${Math.floor(n / 60)}:${String(n % 60).padStart(2, '0')}` : `${n} с`;
-// ідеї питань для допиту (показує великий екран)
-const QIDEAS = ['Як часто ти тут буваєш?', 'Що ти тут зазвичай робиш?', 'З ким би ти сюди прийшов?', 'Що тебе тут дратує найбільше?', 'Скільки грошей ти тут лишаєш?',
-  'Що б ти тут змінив?', 'Як ти сюди добираєшся?', 'Що тут найгучніше?', 'У чому краще сюди прийти?', 'Чого тут ніколи не буває?', 'Коли тут найбільше людей?',
-  'Що ти береш із собою, коли йдеш сюди?', 'Хто тут головний?', 'Як тут пахне?', 'Що тут може піти не так?', 'Скільки часу ти тут проводиш?', 'Що тут роблять діти?',
-  'Що б ти звідси вкрав на згадку?', 'Як тут одягнений персонал?', 'Що тут чути, якщо заплющити очі?', 'Чим тут можна похвалитися друзям?', 'Що тут найдорожче?'];
 const rot = i => `--rot:${[-2.2, 1.6, -1, 2.4, -1.8, 1.1, -2.6, 1.9][i % 8]}deg`;
 
 // ---------- спільні блоки ----------
@@ -394,7 +389,7 @@ const R = {
     return `<div class="dots">${ids.map(id => { const p = R.P(st, id); return `<span title="${esc(dn(p))}">${av(p, done.has(id) ? 'on' : '')}</span>`; }).join('')}</div>`;
   },
   // налаштування ведучого в лобі (іншим — лише показ)
-  settings(st, grouped = false) {
+  settings(st) {
     const s = st.settings, ed = st.amHost;
     const chip = (k, label) => `<button class="opt-chip tgl ${s[k] !== false ? 'on' : ''}" ${ed ? `data-set="${k}"` : 'disabled'} aria-pressed="${s[k] !== false}">${label}</button>`;
     const pick = (attr, cur, opts) => opts.map(([v, l]) => `<button class="opt-chip ${cur === v ? 'on' : ''}" ${ed ? `data-${attr}="${v}"` : 'disabled'} aria-pressed="${cur === v}">${l}</button>`).join('');
@@ -407,28 +402,34 @@ const R = {
     const groups = Object.entries(ROUND_NAME), enabled = groups.filter(([k]) => s[k] !== false).length;
     const spies = s.spies || 0, remote = s.remote ? 1 : 0, manual = Object.keys(own).length > 0;
     const label = (options, value) => (options.find(([v]) => v === value) || [])[1] || '';
-    const group = (title, value, content, hint = '') => grouped
-      ? `<details class="setting-group"><summary><span>${title}</span><small>${value}</small></summary><div class="setting-body">${content}</div></details>`
-      : `<div class="sec-head"><span>${title}</span>${hint ? `<small>${hint}</small>` : ''}</div>${content}`;
-    return `<div class="settings${grouped ? ' lobby-settings' : ''}">
+    const group = (title, value, content) => `<details class="setting-group" data-setting-group="${title}">
+      <summary><span>${title}</span><small>${value}</small></summary><div class="setting-body">${content}</div></details>`;
+    const timeList = `<div class="tlist">${TIME_NAME.map(([k, l]) => `<div class="trow ${own[k] ? 'own' : ''}"><span>${l}</span>
+      ${ed ? `<button class="tstep" data-time="${k}" data-d="-1" aria-label="Менше: ${l}">−</button>` : ''}<b>${fmtSec(times[k] || 0)}</b>${ed ? `<button class="tstep" data-time="${k}" data-d="1" aria-label="Більше: ${l}">+</button>` : ''}</div>`).join('')}</div>`;
+    const timeSummary = manual ? 'налаштовано вручну' : 'за темпом';
+    return `<div class="settings lobby-settings">
       ${group('Рубрики номера', `${enabled} / ${groups.length} увімкнено`,
-        `<div class="chips">${groups.map(([k, l]) => chip(k, l)).join('')}</div>`, ed ? 'тисни, щоб увімкнути чи вимкнути' : '')}
+        `<div class="chips">${groups.map(([k, l]) => chip(k, l)).join('')}</div>`)}
       ${group('Рубрик за партію', label(roundCounts, rounds),
         `<div class="chips">${pick('rounds', rounds, roundCounts)}</div>
         <p class="fine">${rounds === 0 ? 'Лише імена, допит і голосування.' : rounds === 1 ? 'Одна рубрика — перед голосуванням.' : `Перша — після імен, ${rounds === 2 ? 'друга' : 'решта'} — перед голосуванням.`} Рубрики обираються випадково з увімкнених.</p>`)}
       ${group('Шпигунів', spies ? `${label(spyCounts, spies)} · зараз ${st.spies || 1}` : `Авто · ${st.spies || 1}`,
         `<div class="chips">${pick('spies', spies, spyCounts)}</div>
-        <p class="fine">Авто: один, від 7 гравців — два, від 9 — три. Шпигунів завжди менше, ніж мирних${n ? `: зараз можна до ${Math.max(1, Math.floor((n - 1) / 2))}` : ''}.</p>`, `зараз: ${st.spies || 1}`)}
+        <p class="fine">Авто: один, від 7 гравців — два, від 9 — три. Шпигунів завжди менше, ніж мирних${n ? `: зараз можна до ${Math.max(1, Math.floor((n - 1) / 2))}` : ''}.</p>`)}
       ${group('Як граємо', label(formats, remote),
         `<div class="chips">${pick('remote', remote, formats)}</div>
         ${s.remote ? '<p class="fine">Питання, відповіді й пояснення до предметів пишуться в грі, а для розмов є чат. Голос — за бажанням у Discord чи Telegram.</p>' : ''}`)}
       ${group('Темп', manual ? 'Вручну' : label(paces, s.pace),
         `<div class="chips">${pick('pace', manual ? -1 : s.pace, paces)}</div>
-        ${grouped && manual ? '<p class="fine">Вибір темпу скине ручний час.</p>' : ''}`, 'скидає ручний час')}
-      <details class="times"><summary><span>Час на кожен етап</span><small>${manual ? 'налаштовано вручну' : 'за темпом'}</small></summary>
-        <div class="tlist">${TIME_NAME.map(([k, l]) => `<div class="trow ${own[k] ? 'own' : ''}"><span>${l}</span>
-          ${ed ? `<button class="tstep" data-time="${k}" data-d="-1" aria-label="Менше: ${l}">−</button>` : ''}<b>${fmtSec(times[k] || 0)}</b>${ed ? `<button class="tstep" data-time="${k}" data-d="1" aria-label="Більше: ${l}">+</button>` : ''}</div>`).join('')}</div>
-      </details></div>`;
+        ${manual ? '<p class="fine">Вибір темпу скине ручний час.</p>' : ''}`)}
+      ${group('Час на кожен етап', timeSummary, timeList)}
+      </div>`;
+  },
+  openSettings(root) {
+    return [...root.querySelectorAll('details[data-setting-group][open]')].map(el => el.dataset.settingGroup);
+  },
+  restoreSettings(root, open) {
+    root.querySelectorAll('details[data-setting-group]').forEach(el => { el.open = open.includes(el.dataset.settingGroup); });
   },
   bindSettings(root, st, send) {
     const s = st.settings;
@@ -476,27 +477,38 @@ const R = {
     const e = st.end, log = (e && e.votes) || [];
     if (!log.length) return '';
     const who = id => esc(dn(R.P(st, id)));
+    const spy = st.rp ? 'убивця' : 'шпигун';
+    const nobody = st.rp ? 'Нікого не арештували' : 'Нікого не вигнали';
     return `<div class="votelog">${log.map((r, i) => `
       <div class="chron"><h3 class="chron-h">Хроніка голосування <span>№ ${r.no}${r.revote ? ' · переголосування' : ''}</span></h3>
         <div class="vgrid">${Object.entries(Object.entries(r.votes).reduce((a, [v, t]) => ((a[t] = a[t] || []).push(v), a), {})).sort((a, b) => b[1].length - a[1].length).map(([t, vs]) =>
           `<div class="vline"><b class="${e.spyIds.includes(t) ? 'hit' : ''}">${who(t)}</b><span class="vn">${vs.length}</span><span class="vby">${vs.map(who).join(', ')}</span></div>`).join('')}</div>
-        <div class="vout">${(r.outs || []).length ? (r.outs.length > 1 ? 'Вибули: ' : 'Вибув: ') + r.outs.map(o => `<b>${who(o)}</b>${e.spyIds.includes(o) ? ' — <span class="hit">шпигун</span>' : ' — мирний'}`).join('; ') : 'Нікого не вигнали'}</div></div>`).join('')}</div>`;
+        <div class="vout">${(r.outs || []).length ? (r.outs.length > 1 ? 'Вибули: ' : 'Вибув: ') + r.outs.map(o => `<b>${who(o)}</b>${e.spyIds.includes(o) ? ` — <span class="hit">${spy}</span>` : ' — мирний'}`).join('; ') : nobody}</div></div>`).join('')}</div>`;
   },
   history(st, title = 'Архів номерів') {
     const h = st.history || [];
-    if (!h.length) return `<details class="archive"><summary><span>${esc(title)} · 0</span><small>порожньо</small></summary><p class="muted center" style="padding:10px">Тут з'являться завершені партії цієї кімнати: локація, хто був шпигуном і чим усе скінчилося.</p></details>`;
+    if (!h.length) return `<details class="archive"><summary><span>${esc(title)} · 0</span><small>порожньо</small></summary><p class="muted center" style="padding:10px">Тут з'являться завершені партії цієї кімнати.</p></details>`;
+    const team = games => {
+      if (games.every(g => g.rp)) return games.some(g => g.spies.length > 1) ? 'убивці' : 'убивця';
+      return games.some(g => g.rp) ? 'шпигуни / убивці' : 'шпигуни';
+    };
+    const label = team(h);
     // статистика перемог: загалом і за кількістю гравців (за останні ${h.length} партій)
     const spyW = h.filter(g => g.winner === 'spy').length, pct = (a, b) => (b ? Math.round(a / b * 100) : 0);
-    const buckets = [[3, 4], [5, 6], [7, 8], [9, 12]].map(([a, b]) => { const g = h.filter(x => x.players >= a && x.players <= b); return { a, b, n: g.length, spy: g.filter(x => x.winner === 'spy').length }; }).filter(x => x.n);
-    const stats = `<div class="arch-stats"><div class="as-bar"><span class="as-town" style="flex:${h.length - spyW || .001}">мирні ${pct(h.length - spyW, h.length)}%</span><span class="as-spy" style="flex:${spyW || .001}">шпигуни ${pct(spyW, h.length)}%</span></div>
-      <div class="as-rows">${buckets.map(x => `<span><b>${x.a}–${x.b} гр.</b> мирні ${x.n - x.spy} · шпигуни ${x.spy}</span>`).join('')}</div></div>`;
-    return `<details class="archive"><summary><span>${esc(title)} · ${h.length}</span><small>мирні ${h.length - spyW} : ${spyW} шпигуни</small></summary>
-      ${stats}<div class="arch-list">${h.map((g, i) => `<div class="arch-row ${g.winner === 'spy' ? 'spy' : ''}" style="--i:${i}">
+    const buckets = [[3, 4], [5, 6], [7, 8], [9, 12]].map(([a, b]) => { const g = h.filter(x => x.players >= a && x.players <= b); return { a, b, n: g.length, label: team(g), spy: g.filter(x => x.winner === 'spy').length }; }).filter(x => x.n);
+    const stats = `<div class="arch-stats"><div class="as-bar"><span class="as-town" style="flex:${h.length - spyW || .001}">мирні ${pct(h.length - spyW, h.length)}%</span><span class="as-spy" style="flex:${spyW || .001}">${label} ${pct(spyW, h.length)}%</span></div>
+      <div class="as-rows">${buckets.map(x => `<span><b>${x.a}–${x.b} гр.</b> мирні ${x.n - x.spy} · ${x.label} ${x.spy}</span>`).join('')}</div></div>`;
+    return `<details class="archive"><summary><span>${esc(title)} · ${h.length}</span><small>мирні ${h.length - spyW} : ${spyW} ${label}</small></summary>
+      ${stats}<div class="arch-list">${h.map((g, i) => {
+        const multiple = g.spies.length > 1;
+        const role = g.rp ? (multiple ? 'убивці' : 'убивця') : (multiple ? 'шпигуни' : 'шпигун');
+        return `<div class="arch-row ${g.winner === 'spy' ? 'spy' : ''}" style="--i:${i}">
         <span class="arch-n">№ ${g.n}</span>
         <span class="arch-main"><b>${esc(g.loc)}</b><small>${esc(g.theme)} · ${g.players} гравців</small></span>
-        <span class="arch-who"><small>${g.spies.length > 1 ? 'шпигуни' : 'шпигун'}</small><b>${g.spies.map(esc).join(', ')}</b></span>
-        <span class="arch-res ${g.winner === 'spy' ? 'hit' : ''}">${g.winner === 'spy' ? (g.spies.length > 1 ? 'шпигуни втекли' : 'шпигун утік') : 'викрито'}${g.guess ? `<small>«${esc(g.guess)}»</small>` : ''}</span>
-      </div>`).join('')}</div></details>`;
+        <span class="arch-who"><small>${role}</small><b>${g.spies.map(esc).join(', ')}</b></span>
+        <span class="arch-res ${g.winner === 'spy' ? 'hit' : ''}">${g.winner === 'spy' ? role + (multiple ? ' втекли' : ' утік') : 'викрито'}${g.guess ? `<small>«${esc(g.guess)}»</small>` : ''}</span>
+      </div>`;
+      }).join('')}</div></details>`;
   },
   // плакат «Розшукується» (голосування)
   poster(st, p, { tag = 'div', sel = false, attr = '', stamp = '', i = 0 } = {}) {

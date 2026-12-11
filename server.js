@@ -830,6 +830,7 @@ function createRoom(code) {
         v.order = S.order; v.idx = S.idx; v.stage = S.stage;
       }
       if (ph === 'rpExtra') { v.rp.extra = rpExtraOf(sc); v.order = S.order; v.idx = S.idx; }
+      if (ph === 'guess') v.rp.arrested = S.res?.outs || [];
       if (rpSpeaking()) v.turnId = S.turnId;
       if (ph === 'end') { v.rp.plan = sc.plan; v.rp.killers = sc.killers; }
     }

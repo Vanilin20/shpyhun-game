@@ -124,7 +124,10 @@ function leave() {
 }
 function chrome(inRoom) {
   $('#top').hidden = !inRoom;
-  if (!inRoom) { $('#hostbar').hidden = true; $('#overlay').hidden = true; }
+  if (!inRoom) {
+    $('#hostbar').hidden = true; $('#overlay').hidden = true;
+    document.body.classList.remove('classic-question-host');
+  }
 }
 
 const RULES = `<details class="rules"><summary><span>Правила гри</span><small>колонка редактора</small></summary><ol>
@@ -532,13 +535,13 @@ function screenHtml() {
             return `<li class="lobby-player" data-lobby-player="${p.id}">
               ${lobbyPortrait(sil)}
               <b class="lobby-player-name">${esc(p.name)}</b>
-              <div class="lobby-player-status">${p.id === m.id ? '<span>Ти</span>' : ''}${p.id === s.hostId ? '<span>Редактор</span>' : ''}${p.online ? '' : '<span class="acc">Поза мережею</span>'}</div>
-              ${p.id === m.id ? `<button class="btn small lobby-silhouette-button" data-lobby-sil="${sil % 6 + 1}">Інший силует</button>` : ''}
+              <div class="lobby-player-status">${p.id === m.id && p.id === s.hostId ? '<span>Ти · редактор</span>' : p.id === m.id ? '<span>Ти</span>' : p.id === s.hostId ? '<span>Редактор</span>' : ''}${p.online ? '' : '<span class="acc">Поза мережею</span>'}</div>
+              ${p.id === m.id ? `<button class="lobby-kick lobby-silhouette-button" data-lobby-sil="${sil % 6 + 1}" aria-label="Змінити силует" title="Інший силует">↻</button>` : ''}
               ${s.amHost && p.id !== m.id ? `<button class="lobby-kick" data-kick="${p.id}" aria-label="Прибрати ${esc(p.name)}">${ICON.close}</button>` : ''}
             </li>`;
           }).join('')}</ul>
         </section>
-        ${R.settings(s, true)}
+        ${R.settings(s)}
         ${s.amHost ? `<div class="lobby-start">
           ${online < 3 ? `<p class="muted center">Потрібно щонайменше 3 гравці в мережі.</p>` : ''}
           <button class="btn primary wide" data-host="start" ${online < 3 ? 'disabled' : ''}><span class="star">☞</span>Відкрити засідання · ${online}</button>
@@ -708,7 +711,8 @@ function hostbarHtml() {
   if (s.phase === 'verdict') return '';   // рішення мирних не пропускається
   const ctl = ['questions', 'items'].includes(s.phase) && s.stage !== 'pick' ? R.hostCtl(s) : '';
   const label = ['questions', 'items', 'names'].includes(s.phase) ? 'Наступний хід' : 'Далі без них';
-  return `${ctl}${ctl ? '' : tag}<button class="btn ghost small skip" data-host="next">${label} →</button>`;
+  const compact = s.phase === 'questions' && !!ctl;
+  return `${ctl}${ctl ? '' : tag}<button class="btn ghost small skip" data-host="next"${compact ? ` aria-label="${label}" title="${label}"` : ''}>${compact ? 'Далі →' : label + ' →'}</button>`;
 }
 
 // ---------- малювання екрана ----------
@@ -748,8 +752,10 @@ function render() {
     } : null;
     lastKey = key;
     lastInputKey = inputKey;
+    const openSettings = phaseKey === lastPhase ? R.openSettings($('#main')) : [];
     if (phaseKey !== lastPhase) { if (lastPhase) s.phase === 'end' ? Sound.press() : REVEAL.includes(s.phase) ? Sound.reveal() : Sound.paper(); lastPhase = phaseKey; }
     $('#main').innerHTML = `<div class="screen-in page-${s.phase}">${screenHtml()}</div>`;
+    R.restoreSettings($('#main'), openSettings);
     bind();
     if (keepSilhouetteFocus) $('[data-lobby-sil]')?.focus({ preventScroll: true });
     const field = draft && document.getElementById(draft.id);
@@ -774,6 +780,7 @@ function render() {
   }
   const hb = hostbarHtml();
   $('#hostbar').hidden = !hb;
+  document.body.classList.toggle('classic-question-host', s.phase === 'questions' && s.amHost);
   const hk = hb + [s.game, s.phase, s.stage, s.qi, s.idx].join();   // новий хід — кнопка знову активна
   if (hb && $('#hostbar .inner').dataset.k !== hk) {
     $('#hostbar .inner').dataset.k = hk; $('#hostbar .inner').innerHTML = hb;
@@ -793,19 +800,25 @@ function renderRp() {
   const s = st, m = me(), cur = s.order ? s.order[s.idx] : null;
   $('#overlay').hidden = true;
   const key = JSON.stringify(['rp', s.game, s.phase, s.stage, s.idx, s.turnId, s.paused, s.rp.scene && s.rp.scene.i, s.notice, s.guess, s.guessBy, s.amHost, s.hostId, m.alive, m.vote, m.verdict, !!m.mine, m.canGuess, m.partnerIn, m.guessed, RP.stepOf(s), Sound.on,
-    s.players.map(p => [p.id, p.char, p.alive, p.left, p.score]), s.named, s.done, s.res, s.end && s.end.reason, s.history?.length]);
+    s.players.map(p => [p.id, p.char, p.alive, p.left, p.score, p.sil]), s.named, s.done, s.res, s.rp.arrested, s.end && s.end.reason, s.history?.length]);
   if (key !== lastKey) {
     const keepFocus = document.activeElement && document.activeElement.id === 'txt';
     const typed = keepFocus ? $('#txt').value : null;
     lastKey = key;
     const phaseKey = s.game + s.phase + (s.stage || '') + (s.rp.scene ? s.rp.scene.i : '');
+    const menuOpen = phaseKey === lastPhase && $('.r-room-menu')?.open;
     if (phaseKey !== lastPhase) { if (lastPhase) s.phase === 'end' ? Sound.press() : s.phase === 'voteResult' ? Sound.reveal() : Sound.paper(); lastPhase = phaseKey; window.scrollTo(0, 0); }
     $('#main').innerHTML = `<div class="rpv r-game">${RP.phone(s, m)}</div>`;
+    if (menuOpen) $('.r-room-menu').open = true;
     bindRp();
     RP.bindCovers($('#main'), holdToReveal);
     RP.mount($('#main'));
     if (typed != null && $('#txt')) { $('#txt').value = typed; $('#txt').focus(); }
-    if (s.phase === 'end' && confettiFor !== s.game) { confettiFor = s.game; const spyWon = s.end.winner === 'spy'; if (m.isSpy ? spyWon : !spyWon) confetti(); }
+    if (s.phase === 'end' && confettiFor !== s.game) {
+      confettiFor = s.game;
+      const spyWon = s.end.winner === 'spy';
+      if (m.isSpy ? spyWon : !spyWon) RP.tvConfetti($('.r-final-art'));
+    }
   }
   RP.note(s, m, !['rpIntro', 'roles'].includes(s.phase) || !!m.mine);
   const after = s.phase === 'rpScene' && s.stage === 'after' && s.rp.scene.after;
@@ -825,7 +838,9 @@ function renderRpLobby() {
   }
   lastKey = key; lastPhase = '';
   const entering = !$('#main > .r-lobby');
+  const menuOpen = !entering && $('.r-room-menu')?.open;
   $('#main').innerHTML = `<div class="rpv r-lobby${entering ? ' r-enter' : ''}">${RP.lobby(s, m, shareLink())}</div>`;
+  if (menuOpen) $('.r-room-menu').open = true;
   bind();
   $('#main').querySelectorAll('[data-rp="start"]').forEach(b => b.onclick = () => RP.runAction(b, api, 'start'));
   bindRpChat($('#main'));
