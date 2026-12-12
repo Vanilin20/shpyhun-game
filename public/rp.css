@@ -816,3 +816,390 @@ body.rp .chat button:focus-visible,.rpv button.r-ticket:focus-visible,.rpv butto
 .r-tv-story.r-tv-long .r-tv-storybox{margin-top:0;flex:1 1 auto}
 .r-tv-hostline{flex:none;margin:0 0 10px;padding-bottom:8px;border-bottom:1px dashed #846549;font:500 19px/1.35 'Lora',serif;color:#1d130b}
 .r-tv-hostline .r-dymo{position:static;display:inline-block;margin-right:6px;font-size:12px}
+
+/* ===== Рольовий · макети раунду 8 (lobby-mock/rp-all-v2): ігрові стани від зачину до архіву.
+   Лише під body.r8-rp — клас ставиться тільки в партії Рольового (не в лобі й не на старті).
+   Папір і картки пласкі: намальовані полотна ховаємо, щоб не було шару поверх тексту. ===== */
+.r8-rp .r-paper,.r8-rp .r-card{visibility:visible}
+.r8-rp .r-paper>canvas,.r8-rp .r-card>canvas{display:none}
+body.rp.r8-rp::after{display:block!important}
+
+/* ---- mock.css ---- *//* Та сама справа від обкладинки до архіву. Темний матеріал довкола, світлий біля тексту. */
+body.rp.r8-rp{
+  --chalk:#f8ead1;--rust:#eb9d80;--chalk-face:"Pangolin",cursive;
+  background:#21110e url("/rp/red-paper.webp") center top/cover fixed;
+  min-height:100dvh;isolation:isolate
+}
+body.rp.r8-rp::after{display:block!important;content:"";position:fixed;inset:0;pointer-events:none;z-index:-1;
+  background:radial-gradient(ellipse at 55% 27%,#fff1d207,transparent 50%),linear-gradient(150deg,#140e0cc9 4%,#290b08a8 55%,#160c0ce8)}
+.r8-rp .r-game{padding:16px 16px 20px;gap:15px}
+.r8-rp .r-hud{
+  border:1px solid #b08c644f;border-top:2px solid #ad493a;border-radius:3px;
+  padding:9px 10px;color:#ead0ab;background:#201a17 url("/rp/black-paper.webp") center/cover;
+  box-shadow:0 5px 14px #0904037a
+}
+.r8-rp .r-game>.r-hud{grid-template-columns:minmax(0,1fr) auto minmax(0,max-content);gap:5px 8px}
+.r8-rp .r-hud-title{font-weight:700;text-shadow:0 1px 1px #000}
+.r8-rp .r-hud-detail{color:#eab78d}
+.r8-rp .r-ransom{filter:drop-shadow(0 4px 2px #180c07aa)}
+.r8-rp .r-hint{color:var(--chalk);text-shadow:0 1px 3px #080504}
+.r8-rp .r-who{font-family:var(--chalk-face);color:var(--chalk);line-height:1.05}
+.r8-rp .r-next{color:#f1d7b2}
+
+.r8-rp .r-paper,.r8-rp .r-card{filter:drop-shadow(0 7px 10px #0b0502b0)}
+.r8-rp .r-paper>.r-dymo{font-size:11px;letter-spacing:.15em}
+.r8-rp .r-private .r-cover{
+  background:#221b18 url("/rp/black-paper.webp") center/cover;
+  border:1px solid #d0ad7860;border-top:3px solid #af4539;
+  box-shadow:inset 0 0 0 5px #0003,0 8px 15px #080403a0;
+}
+.r8-rp .r-cover strong{font-family:var(--chalk-face);font-size:29px;color:#fff0d6;letter-spacing:.05em}
+.r8-rp .r-cover img{filter:invert(.93) sepia(.16) drop-shadow(0 0 6px #f1d3a636);opacity:.85;mix-blend-mode:screen}
+.r8-rp .r-cover>span{color:#e8c69b}
+.r8-rp .r-card.evidence .r-prose{font-size:14px;filter:none;text-shadow:none}
+.r8-rp .r-card.evidence .r-remind{font-size:17px}
+.r8-rp .r-card .r-lbl{font-family:var(--chalk-face);font-size:19px;letter-spacing:.08em}
+.r8-rp .r-btn span{font:700 20px/1 var(--chalk-face);letter-spacing:.065em;max-width:100%;white-space:normal}
+.r8-rp .r-btn{min-height:50px}
+.r8-rp .r-btnw{min-width:0}
+.r8-rp .r-input{
+  background:#25211d url("/rp/black-paper.webp") center/cover;color:#fff0d6;
+  border:1px solid #cfab7e;border-bottom:3px dashed #e9c49c;
+  box-shadow:0 3px 10px #09040178;font-size:18px
+}
+.r8-rp .r-input::placeholder{color:#e7ccb0;font-family:var(--chalk-face);font-size:19px;opacity:1}
+.r8-rp .r-story-input{font:16px/1.55 'Lora',Georgia,serif;min-height:148px}
+.r8-rp .r-name-row{
+  background:#251d18 url("/rp/black-paper.webp") center/cover;
+  border-color:#c3a07666;color:#fff0d6
+}
+.r8-rp .r-name-row[aria-current="step"]{border:1px solid #ddb58f;border-left:4px solid #d36153}
+.r8-rp .r-name-status{color:#eac9a6}
+.r8-rp .r-name-row.named{background:#2c2018 url("/rp/black-paper.webp") center/cover}
+.r8-rp .r-name-row.named .r-name-status{font-family:var(--chalk-face);font-size:17px;color:#fff1d8}
+.r8-rp .r-ransom+.r-name-queue{margin-top:2px}
+.r8-rp .r-pola{box-shadow:1px 4px 7px #0009;border-color:#a98b68}
+.r8-rp .r-foot{margin:0;padding:6px 0}
+.r8-rp .r-turn-actions{border-top:1px dashed #a88665;padding-top:12px}
+.r8-rp .r-turn-actions .r-ticket{min-height:40px}
+.r8-rp .r-pagelinks{border-top:1px solid #e2b89744;margin-top:8px;padding:9px 0 2px}
+.r8-rp .r-clockbig{font-family:var(--chalk-face);color:var(--chalk);text-shadow:1px 2px 3px #100b09}
+.r8-rp .r-clockbig>span{font-family:inherit}
+.r8-rp .r-record{box-shadow:0 5px 9px #14080370}
+.r8-rp .r-record summary{font-family:var(--chalk-face);font-size:16px;letter-spacing:.065em}
+.r8-rp .r-final-line>div:first-child{min-width:0}
+.r8-rp .r-final-art{isolation:isolate}
+.r8-rp .r-final-line .r-wall{margin-top:10px}
+.r8-rp .r-arrested-photos .r-pw{min-width:112px}
+.r8-rp .r-tv-guess .r-pw{min-width:182px}
+.r8-rp .rpv.tv .r-hud{min-height:45px}
+.r8-rp .r-tv-page>.r-hud{margin-bottom:5px}
+.r8-rp .r-tv-page .r-tv-scroll{padding-top:15px}
+.r8-rp .r-tv-scroll>.r-ransom{margin-bottom:20px}
+.r8-rp .r-tv-footer{padding:7px 0 2px;border-top:1px solid #d6ac7b3d}
+.r8-rp .r-tv-page .r-record summary{font-size:18px}
+.r8-rp .r-tv-page .r-paper>.r-dymo{font-size:14px}
+.r8-rp .r-tv-storybox,.r8-rp .r-tv-chat{
+  background:#201916 url("/rp/black-paper.webp") center/cover;color:var(--chalk);
+  border:1px solid #b78d69;border-left:4px solid #ad493a
+}
+.r8-rp .rpv.tv .r-tv-story .r-story,.r8-rp .r-tv-chat :is(ol,p){color:var(--chalk)}
+.r8-rp .r-tv-storybox h2,.r8-rp .r-tv-chat h2{font-family:var(--chalk-face);font-size:21px;color:#edb28c}
+.r8-rp .r-tv-chat b{color:#f3c99a}
+.r8-rp .r-tv-discuss .r-record p{color:#372218;text-shadow:none}
+.r8-rp .rpv.tv[data-phase="rpScene"] .r-turn-portrait{padding:10px;background:#1e1916 url("/rp/black-paper.webp") center/cover;border:1px solid #b99976;transform:rotate(1deg)}
+.r8-rp .r-tv-final .r-wall{max-width:240px}
+.r8-rp .r-tv-final .r-paper h2{font:700 25px/1.2 'Lora',serif;color:#45261c}
+.r8-rp .r-tv-tally .r-record h2{font-family:var(--chalk-face);font-size:26px}
+.r8-rp .r-ov .rpv{width:min(100%,440px);margin:auto}
+@media(max-width:360px){
+  .r8-rp .r-game{padding-inline:12px;gap:12px}
+  .r8-rp .r-game>.r-hud{gap:5px}
+  .r8-rp .r-hud .r-tool{padding-inline:5px;font-size:11px}
+  .r8-rp .r-btn span{font-size:18px;padding-inline:8px}
+  .r8-rp .r-vote-wall .r-role{letter-spacing:.07em}
+  .r8-rp .r-ransom .w{max-width:100%}
+  .r8-rp .r-card.evidence .r-prose{font-size:13px}
+}
+
+.r8-rp .rpv.tv .r-who{font-size:33px !important;overflow-wrap:anywhere;text-transform:none}
+.r8-rp .r-game .r-who{font-size:26px;overflow-wrap:anywhere;text-transform:none}
+.r8-rp .r-tv-intro .r-paper,
+.r8-rp .r-tv-final .r-paper,
+.r8-rp .rpv.tv[data-phase="rpScene"] .r-paper,
+.r8-rp .rpv.tv[data-phase="rpExtra"] .r-paper,
+.r8-rp .rpv.tv[data-phase="verdict"] .r-paper{
+  padding:31px 38px 26px !important;min-height:0 !important;
+  background:#e4c79a url("/rp/paper-tex.webp") center/cover;
+  border:1px solid #947047;box-shadow:0 8px 24px #14090688;
+}
+.r8-rp .r-tv-intro{padding:12px 24px 12px}
+.r8-rp .r-tv-intro .r-typed{font-size:24px;line-height:1.48}
+.r8-rp .r-tv-final .r-typed{font-size:19px;line-height:1.45}
+.r8-rp .r-tv-final .r-remind{margin:13px 0 0;font-size:15px}
+.r8-rp .rpv.tv[data-phase="rpScene"] .r-tv-story .r-narr{
+  color:#2a1c15;position:relative;z-index:3;font-size:23px;
+}
+.r8-rp .rpv.tv[data-phase="rpScene"] .r-tv-story{top:112px}
+.r8-rp .rpv.tv[data-phase="rpScene"]>.r-paper.tack{margin-top:25px}
+.r8-rp .rpv.tv[data-phase="rpScene"]>.r-paper.crumple{margin-top:-80px}
+.r8-rp .rpv.tv[data-phase="rpScene"] .r-turn-portrait{top:111px !important}
+.r8-rp .rpv.tv[data-phase="rpScene"]>.r-turn-portrait+div{top:418px !important}
+.r8-rp .r-tv-storybox{margin-top:28px}
+.r8-rp .r-tv-storybox,.r8-rp .r-tv-chat{
+  background-image:linear-gradient(#1513138c,#1513138c),url("/rp/black-paper.webp");
+}
+.r8-rp .r-hud{background-image:linear-gradient(#130e0e55,#130e0e55),url("/rp/black-paper.webp")}
+.r8-rp .r-name-row[aria-current] .r-name-status{color:#f6ba98}
+.r8-rp .r-paper>.r-dymo{padding-block:5px}
+.r8-rp .rpv.tv .r-arrested-photos .r-pola{width:100% !important}
+.r8-rp .r-tv-final .r-record .chron p{font-size:13px}
+.r8-rp .r-tv-final .r-records .chron{margin-top:3px;padding-top:3px}
+.r8-rp .r-tv-final .r-records .vline{padding:2px 0}
+.r8-rp .r-tv-final .r-records:has(details[open]){margin-top:8px}
+.r8-rp .r-tv-final .r-records:has(details[open])+.r-wall{display:none}
+/* ---- round8.css ---- *//* Round 8 · Case papers, labels and closure record. */
+body.rp.r8-rp{
+  --r8-ink:#211c19;--r8-kraft:#debf91;--r8-light:#f7e7c8;--r8-crimson:#762824;--r8-rule:#9f7755;
+  --r8-fiber:url("/rp/r8-stock.svg");
+  background:#281511 url("/rp/red-paper.webp") center top/cover fixed;
+}
+body.rp.r8-rp::after{
+  background:linear-gradient(140deg,#1c1514dc 5%,#35100c8a 60%,#150e0deb);
+}
+.r8-rp .r-game{gap:15px;padding:14px 14px 20px}
+.r8-rp .r-hud{background-image:linear-gradient(#171413b3,#171413b3),url("/rp/black-paper.webp")}
+.r8-rp .r-hud .r-tools{gap:6px}
+.r8-rp .r-game>.r-hud{padding:8px 10px}
+.r8-rp .r-pages,.r8-rp .r-ransom{min-width:0}
+.r8-rp .r-ransom{margin-block:4px 1px}
+.r8-rp .r-dymo{border-radius:0;padding:5px 8px;transform:none}
+.r8-rp .r-dymo:not(.blk){background:#8b3027}
+.r8-rp .r-game .r-mono{margin-bottom:8px}
+.r8-rp .r-paper,
+.r8-rp .rpv.tv :is(.r-tv-intro,.r-tv-final,.r-tv-story,.r-tv-extra) .r-paper,
+.r8-rp .rpv.tv:is([data-phase="rpScene"],[data-phase="rpExtra"],[data-phase="verdict"]) .r-paper{
+  padding:14px 16px 15px !important;min-height:0 !important;
+  background:var(--r8-fiber),#f6e4c5;
+  color:var(--r8-ink);border:1px solid #9e7d55;border-radius:2px;
+  transform:none;filter:none;box-shadow:0 5px 15px #09040374;
+  margin-top:0 !important;isolation:isolate;
+}
+.r8-rp .r-paper :is(.r-narr,.r-typed){color:#231a14;line-height:1.48}
+.r8-rp .r-paper>.r-dymo{
+  position:relative;inset:auto !important;display:table;margin:0 0 9px;color:#672522;background:#f7e7c9;
+  border:0;border-bottom:2px solid #9c312b;border-radius:0;
+  padding:0 0 4px;font:700 11px/1.2 'PT Mono',monospace;letter-spacing:.16em;
+  box-shadow:none;text-shadow:none;transform:none
+}
+.r8-rp .r-paper.r8-story-slip{border-left:5px solid #9b3f33}
+.r8-rp .r-typed .r-ini{filter:none;margin-right:.28em}
+.r8-rp .r-typed .r-ini.t{background:#772d26}
+body:not(.tv).r8-rp .r-paper.r8-story-slip,
+body:not(.tv).r8-rp .r-paper.crumple{width:100% !important;margin-inline:0 !important}
+.r8-rp .r-game .r-sp{
+  display:grid;grid-template-columns:110px minmax(0,1fr);gap:14px;align-items:center;
+  min-height:110px;margin:0;padding:12px;
+  background:linear-gradient(135deg,#241c17e8,#2e221bca),url("/rp/black-paper.webp") center/cover;
+  border:1px solid #c7a0757e;box-shadow:0 4px 12px #10060372
+}
+.r8-rp .r-game .r-sp .r-pola{width:100% !important;transform:rotate(-2deg)}
+.r8-rp .r-game .r-sp .r-pola .ph{height:75px}
+.r8-rp .r-game .r-sp .r-who{font-size:25px;line-height:1.05}
+.r8-rp .r-game .r-sp .r-next{line-height:1.45;margin-top:7px}
+.r8-rp .r-pola{background:#f7e7cb;outline:1px solid #ad8862}
+.r8-rp .r-pola .nm{color:#28292a}
+.r8-rp .r-input{border-bottom-style:solid}
+.r8-rp .r-story-input{background:var(--r8-fiber),#fff1d6;color:#241a14;border-color:#a68054;box-shadow:inset 0 1px 4px #87634738}
+.r8-rp .r-story-input::placeholder{color:#705748}
+.r8-rp .r-btnw{margin-inline:0;filter:none}
+.r8-rp .r-btnw::before,.r8-rp .r-btnw::after{display:none}
+.r8-rp .r-btn{
+  clip-path:none;transform:none;min-height:48px;background:#221a17;
+  background-image:linear-gradient(#191312a0,#191312a0),url("/rp/black-paper.webp");
+  border:1px solid #b0977a;border-bottom:3px solid #833b34;border-radius:3px;
+  box-shadow:0 3px 8px #0f0605c0;
+}
+.r8-rp .r-btn:active:not(:disabled){transform:translateY(1px)}
+.r8-rp .r-btn span{
+  border:0;color:#fff0d2;filter:none;transform:none;letter-spacing:.06em;
+  padding:4px 7px;font:400 20px/1.08 var(--chalk-face),cursive;
+}
+.r8-rp .r-btn:disabled{opacity:.82;filter:grayscale(.5)}
+.r8-rp .r-btn:disabled span{color:#e9d3b9}
+.r8-rp .r-turn-actions{padding-top:9px}
+.r8-rp .r-grow{min-height:0}
+.r8-rp .r-private{padding:7px;margin:0;border:1px solid #aa815d;background:#d6c3a524;border-radius:5px}
+.r8-rp .r-private .r-secret{min-height:249px}
+.r8-rp .r-private:not(.open) .r-secret{max-height:249px;overflow:hidden}
+.r8-rp .r-private .r-cover{
+  inset:7px;display:grid;align-content:center;justify-items:center;gap:9px;
+  padding:24px 10px 16px;
+  color:#381e16;background:var(--r8-fiber),#ddba86;
+  border:1px solid #94664a;border-top:0;border-radius:2px;
+  box-shadow:0 4px 9px #160a075a,inset 0 0 0 4px #986a372d;
+  isolation:isolate
+}
+.r8-rp .r-private .r-cover::before{
+  content:"";pointer-events:none;position:absolute;inset:0 0 auto;height:12px;
+  background:repeating-linear-gradient(#9a362a 0 3px,#cd774d 3px 4px,#ead0a7 4px 8px,#a88267 8px 9px,#e4c59a 9px 12px)
+}
+.r8-rp .r-cover img{
+  width:49px;height:59px;opacity:.81;filter:sepia(1) saturate(.9) brightness(.55);
+  mix-blend-mode:multiply
+}
+.r8-rp .r-cover strong{
+  display:block;margin-top:2px;padding:3px 5px;border:0;
+  font:400 min(8vw,30px)/1.08 var(--chalk-face),cursive;
+  color:#6f251d;text-shadow:none;text-transform:uppercase;letter-spacing:.025em
+}
+.r8-rp .r-cover>span{color:#382c21;font:700 13px/1.4 'PT Mono',monospace}
+.r8-rp .r-card{
+  width:100% !important;margin:0 !important;min-width:0;padding:16px 15px 18px;
+  border:1px solid #ac8a5e;border-top:6px solid #86362d;color:#211912;
+  background:var(--r8-fiber),#f4e2bf;filter:none;
+}
+.r8-rp .r-card .r-lbl{
+  position:static;height:auto;padding:0 0 9px;justify-content:flex-start;
+  color:#67261d;border-bottom:1px solid #a7815d;
+}
+.r8-rp .r-card .r-in{margin:12px 0 0;position:static}
+.r8-rp .r-card .r-remind{margin-right:0 !important}
+.r8-rp .r-card .r-in .r-abs{opacity:.45}
+.r8-rp .r-card.evidence .r-prose{font:15px/1.5 'Lora',Georgia,serif;filter:none}
+.r8-rp .r-ov .rpv{gap:12px}
+.r8-rp .r-ov .r-private:not(.open) .r-secret{min-height:165px;max-height:165px}
+.r8-rp .r-records .r-record{background:var(--r8-fiber),#f2dfbc;border-color:#ad885e}
+.r8-rp .r-records .r-record summary{background:#241c18;background-image:linear-gradient(#181312a8,#181312a8),url("/rp/black-paper.webp")}
+.r8-rp .r8-status{
+  width:100%;margin:0 !important;padding:10px 12px;
+  background:#372521;color:#fff0d8;border:1px solid #ba926d;border-left:5px solid #b65748;
+}
+.r8-rp .r8-status>.r-dymo{
+  display:block;background:none;color:inherit;box-shadow:none;text-shadow:none;
+  white-space:normal;line-height:1.4;letter-spacing:.09em;padding:0;
+}
+.r8-rp .r8-witness{
+  display:grid;justify-items:center;gap:13px;padding:18px 18px 20px;
+  background:var(--r8-fiber),#f1dcb8;color:#201812;border:1px solid #966d4d;
+  border-top:5px solid #7f3128;box-shadow:0 7px 14px #18090672
+}
+.r8-rp .r8-witness .r-ransom{padding:5px 0;filter:none}
+.r8-rp .r8-witness .r8-status{width:auto;text-align:left}
+.r8-rp .r8-witness .r-hint{color:#39291d;text-shadow:none;margin:0}
+.r8-rp .r8-witness-mark{height:78px;width:74px;opacity:.54;mix-blend-mode:multiply}
+.r8-rp .r8-arrest-docket{
+  display:grid;min-width:0;gap:12px;padding:11px;
+  background:linear-gradient(90deg,#46332b85,#261b17ca),url("/rp/black-paper.webp") center/cover;
+  border:1px solid #b48f69;box-shadow:0 5px 12px #120704a3;
+}
+.r8-rp .r8-arrest-docket.r8-with-portraits{grid-template-columns:minmax(0,.95fr) minmax(0,1.05fr);align-items:center}
+.r8-rp .r8-arrest-docket .r-paper{width:auto !important;margin:0 !important;align-self:stretch;padding:11px !important}
+.r8-rp .r8-arrest-docket .r-narr{line-height:1.45;font-size:15px !important}
+.r8-rp .r8-arrest-docket .r8-line{display:block;padding:6px 0;border-bottom:1px solid #98745172}
+.r8-rp .r8-arrest-docket .r8-line:last-child{border-bottom:0}
+.r8-rp .r8-arrest-portraits{display:grid;align-content:center;gap:10px;min-width:0}
+.r8-rp .r8-arrest-portraits .r-pw{min-width:0}
+.r8-rp .r8-arrest-portraits .r-pola{width:100% !important;transform:none}
+.r8-rp .r8-arrest-portraits .r-pola .ph{height:107px}
+.r8-rp .r8-arrest-portraits .r-center{margin:0 !important}
+.r8-rp .r8-arrest-portraits .r-dymo{white-space:normal;max-width:100%;overflow-wrap:anywhere;font-size:10px;letter-spacing:.06em}
+.r8-rp .rpv.tv .r-tv-tally{
+  background:#271b17;border:1px solid #a67d52;padding:20px;gap:24px;align-items:center;
+}
+.r8-rp .rpv.tv .r-tv-tally .r-record{
+  background:var(--r8-fiber),#f1daba;border-top:5px solid #84332b;padding:14px;
+}
+.r8-rp .r8-final-hero{
+  display:grid;grid-template-columns:minmax(0,1fr) minmax(116px,.76fr);
+  align-items:center;gap:9px;padding:13px 11px;
+  background:#221a16;border:1px solid #bc9a77;border-top:4px solid #a64438;
+  box-shadow:0 5px 13px #16090477;
+}
+.r8-rp .r8-final-hero>.r-center{display:grid;justify-items:start;gap:8px}
+.r8-rp .r8-final-hero>.r-center .r-dymo{font-size:10px;white-space:normal;letter-spacing:.08em;text-align:left}
+.r8-rp .r8-final-hero>.r-center .r-dymo:first-child{font-size:15px;line-height:1.27;padding:8px;font-family:var(--chalk-face),cursive}
+.r8-rp .r8-final-hero .r-final-line{display:block;width:100%;margin:0}
+.r8-rp .r8-final-hero .r-final-line>div{width:100%;display:grid;justify-items:center}
+.r8-rp .r8-final-hero .r-final-line .r-wall{width:100%;max-width:136px;margin:7px 0 0}
+.r8-rp .r8-final-hero .r-final-line .r-pola{transform:rotate(-2deg)}
+.r8-rp .r8-final-hero .r-final-line .r-role{display:block;margin:4px auto 0}
+.r8-rp .r8-final-hero .r-final-line .r-dymo{font-size:9px;letter-spacing:.09em}
+.r8-rp .r-game[data-phase="end"]>.r-paper{border-top:4px solid #934032}
+.r8-rp .r-game[data-phase="end"]>.r-paper .r-typed{font-size:16px}
+.r8-rp .r-game[data-phase="end"]>.r-records{margin-top:0}
+.r8-rp .rpv.tv .r-tv-final{gap:21px}
+.r8-rp .rpv.tv .r-tv-final>div:first-child{
+  padding:18px 16px 12px;background:#241c18;border:1px solid #96724e;border-top:4px solid #963e35;
+}
+.r8-rp .rpv.tv .r-tv-final>div:first-child>p{margin:0 0 12px}
+.r8-rp .rpv.tv .r-tv-final .r-wall{max-width:166px;margin:15px auto 5px}
+.r8-rp .rpv.tv .r-tv-final .r-wall .r-pola .ph{height:106px}
+.r8-rp .rpv.tv .r-tv-final .r-paper{padding:19px 24px 22px !important;border-top:4px solid #903731}
+.r8-rp .rpv.tv .r-tv-final .r-paper h2{text-transform:none;letter-spacing:0}
+.r8-rp .rpv.tv .r-tv-intro .r-paper{padding:24px 32px !important}
+.r8-rp .rpv.tv .r-tv-intro .r-hint{margin-top:13px}
+.r8-rp .rpv.tv .r-tv-story .r-paper{width:min(600px,100%)}
+.r8-rp .rpv.tv[data-phase="rpScene"]>.r-paper.tack{margin-top:27px !important}
+.r8-rp .rpv.tv[data-phase="rpScene"]>.r-paper.crumple{margin-top:-84px !important}
+.r8-rp .rpv.tv .r-paper>.r-dymo{font-size:13px}
+.r8-rp #rpNote .nt{
+  clip-path:none;transform:none;min-height:35px;border-radius:2px;background:#efd6ac;
+  color:#402b1d;border:1px solid #9d7857;box-shadow:0 3px 8px #13070280;
+}
+.r8-rp #rpNote .nt::before,.r8-rp #rpNote .nt::after{display:none}
+@media(max-width:360px){
+  .r8-rp .r-game{padding-inline:11px;gap:12px}
+  .r8-rp .r-game .r-sp{grid-template-columns:97px minmax(0,1fr);gap:9px;padding:9px}
+  .r8-rp .r-game .r-sp .r-who{font-size:23px}
+  .r8-rp .r8-final-hero{padding-inline:8px;gap:5px}
+  .r8-rp .r8-arrest-docket{gap:8px;padding:8px}
+  .r8-rp .r8-arrest-docket .r-paper{padding:9px !important}
+}
+
+body.rp.r8-rp{
+  background:linear-gradient(140deg,#1b1514c2 5%,#35100c74 60%,#160f0dcc),
+    url("/rp/red-paper.webp") center top/cover fixed,#281511
+}
+.r8-rp #rpNote .nt span{position:static;display:block;padding:4px 10px;font-size:17px;line-height:22px}
+.r8-rp .r-game[data-phase="end"]>.r-paper .r-typed{font-size:15.5px;line-height:1.4}
+
+/* ---- старт Рольового (макет раунду 8): широка версія — композиція /screen під спільними вкладками ---- */
+.r8-start .r-home{animation:none}
+.r8-start .r8-index-tv .r-tv-page{inset:92px 40px 20px}
+.r8-start .r8-index-tv .r-tv-scroll{padding:0 12px;overflow:visible}
+.r8-start .r8-index-tv .r-tv-home-form > .r-hname{height:48px}
+.r8-start .r8-index-tv .r-tv-home-form > .r-tvlink{margin:0;text-align:center}
+.r8-start .r8-index-tv .r-tv-home-form > .r-chalk>span{white-space:normal}
+body.r8-start #compactHome{display:none!important}
+.r8-start .r8-index-tv .r-tv-home-form > .r-myrooms{margin:0}
+/* довга розповідь на ТВ (не в макеті): бланк темний, тож рядок ведучого світлий */
+.r8-rp .r-tv-hostline{color:var(--chalk);border-bottom-color:#b78d69}
+.r8-rp .r-tv-hostline .r-dymo{background:#8b3027;color:#fff0d8;box-shadow:none}
+/* Фінал із кількома вбивцями: портрети рядком на всю ширину, імена переносяться по словах */
+.r8-rp .r8-final-hero.many{grid-template-columns:minmax(0,1fr)}
+.r8-rp .r8-final-hero.many>.r-center{justify-items:center;text-align:center}
+.r8-rp .r8-final-hero.many>.r-center .r-dymo{text-align:center}
+.r8-rp .r8-final-hero.many .r-final-line .r-wall{max-width:none;grid-template-columns:repeat(var(--c,3),minmax(0,1fr));gap:14px 10px}
+.r8-rp :is(.r-final-line,.r-tv-final) .r-pola .nm{overflow-wrap:break-word;word-break:normal}
+.r8-rp .rpv.tv .r-tv-final .r-wall:not([style="--c:1"]){max-width:none;margin-inline:0}
+/* Картка арешту: довге ім'я переноситься на два рядки замість трикрапки */
+.r8-rp .r8-arrest-portraits .r-pola{padding-bottom:7px}
+.r8-rp .r8-arrest-portraits .r-pola .nm{position:static;margin-top:4px;line-height:1.1;white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere}
+/* Великий екран на вузькому вікні: одноколонковий старт, цілі не менше 44 px */
+body.tv .r8-screen-narrow{position:static;transform:none;width:auto;height:auto}
+body.tv .r8-screen-narrow .r-chalkrow :is(input,button){min-height:44px}
+body.tv.r8-start:has(.r8-screen-narrow){overflow-y:auto;height:auto}
+/* ТВ-фінал із кількома вбивцями: ширша ліва колонка й компактні поляроїди, щоб усе вміщалося без обрізання */
+.r8-rp .rpv.tv .r-tv-final:has(.r-wall:not([style="--c:1"])){grid-template-columns:minmax(0,1.3fr) minmax(0,1.7fr)}
+.r8-rp .rpv.tv .r-tv-final .r-wall:not([style="--c:1"]){margin-top:10px;gap:10px 12px}
+.r8-rp .rpv.tv .r-tv-final .r-wall:not([style="--c:1"]) .r-pola .ph{height:62px}
+.r8-rp .rpv.tv .r-tv-final .r-wall:not([style="--c:1"]) .r-pola .nm{font-size:18px}
+.r8-rp .rpv.tv .r-tv-final .r-wall:not([style="--c:1"]) .r-role{margin-top:5px;font-size:11px}
+@media(max-width:360px){.r8-rp .r8-final-hero.many .r-pola .nm{font-size:17px}}
+.r8-screen-narrow .r-chalk>span{inset:0 40px 0 96px;font-size:20px;line-height:1.1}
+.r8-rp .r8-arrest-portraits .r-pola .ph::after{white-space:normal;text-overflow:clip;overflow-wrap:anywhere;line-height:1.2}
+/* Голоси на бланку арешту: ім'я переноситься, число голосів — у своїй колонці праворуч */
+.r8-rp .r8-arrest-docket .r8-line{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:6px;align-items:baseline}
+.r8-rp .r8-arrest-docket .r8-who{min-width:0;overflow-wrap:anywhere}
+.r8-rp .r8-arrest-docket .r8-n{white-space:nowrap}

@@ -144,6 +144,7 @@ document.addEventListener('click', async e => {
 function chrome(inRoom) {
   $('#top').hidden = !inRoom;
   document.body.classList.remove('shp-home');   // «Червона шпальта» — лише на стартовому екрані
+  document.body.classList.remove('r8-rp', 'r8-start', 'roleplay-start', 'classic-start');   // вигляд партії Рольового й спільні вкладки старту
   if (!inRoom) {
     $('#hostbar').hidden = true; $('#overlay').hidden = true;
     document.body.classList.remove('classic-question-host');
@@ -172,13 +173,32 @@ function readPlayerName() {
   store.set('spy_name', name);
   return name;
 }
+// старт перебудовується, коли ширина перетинає межу ноутбука; введене ім'я лишається
+const wideStart = matchMedia('(min-width:900px)');
+wideStart.addEventListener('change', () => {
+  if (lastKey !== 'home') return;
+  const typed = $('#nameIn') ? $('#nameIn').value : null;
+  home();
+  if (typed != null && $('#nameIn')) $('#nameIn').value = typed;
+});
+addEventListener('resize', () => { if (lastKey === 'home') RP.fitStart($('.r8-index-tv')); });
 function home(msg) {
   chrome(false); lastKey = 'home';
   const saved = store.get('spy_name') || '';
   const rpHome = store.get('spy_home_mode') === 'roleplay';
+  const wide = wideStart.matches;   // ноутбук і більше: обкладинка ліворуч, поля й правила праворуч
   document.body.classList.toggle('rp', rpHome);
-  if (rpHome) { $('#main').innerHTML = `<div class="rpv r-home">${RP.home(saved, msg)}</div>`; RP.mount($('#main')); }
-  else $('#main').innerHTML = shpHome(RP.homeTabs('classic'), `
+  document.body.classList.add('r8-start');
+  document.body.classList.toggle('roleplay-start', rpHome);
+  document.body.classList.toggle('classic-start', !rpHome);
+  if (rpHome) {
+    $('#main').innerHTML = RP.homeTabs('roleplay') + (wide
+      ? `<div class="rpv tv r-tv-home-view r8-index-tv">${RP.wideHome(saved, msg)}</div>`
+      : `<div class="rpv r-home">${RP.home(saved, msg)}</div>`);
+    if (wide) RP.fitStart($('.r8-index-tv'));
+    RP.mount($('#main'));
+  }
+  else $('#main').innerHTML = RP.homeTabs('classic') + shpHome('', `
     <div class="shp-entry">
       ${msg ? `<div class="banner" role="status">${esc(msg)}</div>` : ''}
       <label class="shp-label" for="nameIn">Твоє ім’я</label>
@@ -196,7 +216,7 @@ function home(msg) {
       <a class="shp-tv-link" href="/screen"><span>Є ноутбук чи ТВ?</span> <b>Великий екран →</b></a>
     </div>`);
   document.body.classList.toggle('shp-home', !rpHome);
-  document.querySelectorAll('[data-home]').forEach(b => b.onclick = () => { if (b.classList.contains('on')) return; store.set('spy_home_mode', b.dataset.home); Sound.paper && Sound.paper(); window.scrollTo(0, 0); home(); });
+  document.querySelectorAll('[data-home]').forEach(b => b.onclick = () => { if (b.classList.contains('on')) return; const typed = $('#nameIn') ? $('#nameIn').value : null; store.set('spy_home_mode', b.dataset.home); Sound.paper && Sound.paper(); window.scrollTo(0, 0); home(); if (typed != null && $('#nameIn')) $('#nameIn').value = typed; });
   $('#createBtn').onclick = async () => {
     const n = readPlayerName(); if (!n) return;
     $('#createBtn').disabled = true;
@@ -556,11 +576,13 @@ function screenHtml() {
         </section>
         <section class="present">
           <div class="sec-head"><span>Присутні · ${n} / ${s.maxPlayers}</span>${s.spies > 1 ? `<small class="acc">${s.spies === 3 ? 'три' : 'два'} шпигуни</small>` : ''}</div>
-          <ul class="lobby-roster">${s.players.map(p => {
+          <ul class="lobby-roster">${s.players.map((p, i) => {
+            const sil = lobbySilhouette(p, i);
             return `<li class="lobby-player" data-lobby-player="${p.id}">
-              ${lobbyPortrait(p, 'xl')}
+              ${lobbyPortrait(sil)}
               <b class="lobby-player-name">${esc(p.name)}</b>
               <div class="lobby-player-status">${p.id === m.id && p.id === s.hostId ? '<span>Ти · редактор</span>' : p.id === m.id ? '<span>Ти</span>' : p.id === s.hostId ? '<span>Редактор</span>' : ''}${p.online ? '' : '<span class="acc">Поза мережею</span>'}</div>
+              ${p.id === m.id ? `<button class="lobby-kick lobby-silhouette-button" data-lobby-sil="${sil % 6 + 1}" aria-label="Змінити силует" title="Інший силует">↻</button>` : ''}
               ${s.amHost && p.id !== m.id ? `<button class="lobby-kick" data-kick="${p.id}" aria-label="Прибрати ${esc(p.name)}">${ICON.close}</button>` : ''}
             </li>`;
           }).join('')}</ul>
@@ -746,6 +768,7 @@ function render() {
   const rpLobby = s.phase === 'lobby' && s.settings.mode === 'roleplay';
   const rpOn = !!(s.rp && s.phase !== 'lobby') || rpLobby;
   document.body.classList.toggle('rp', rpOn);
+  document.body.classList.toggle('r8-rp', rpOn && !rpLobby);
   if (rpLobby) return renderRpLobby();
   if (rpOn) return renderRp();
   RP.note(s, m, false);
@@ -832,7 +855,7 @@ function renderRp() {
     lastKey = key;
     const phaseKey = s.game + s.phase + (s.stage || '') + (s.rp.scene ? s.rp.scene.i : '');
     if (phaseKey !== lastPhase) { if (lastPhase) s.phase === 'end' ? Sound.press() : s.phase === 'voteResult' ? Sound.reveal() : Sound.paper(); lastPhase = phaseKey; window.scrollTo(0, 0); }
-    $('#main').innerHTML = `<div class="rpv r-game">${RP.phone(s, m)}</div>`;
+    $('#main').innerHTML = `<div class="rpv r-game" data-phase="${s.phase}">${RP.phone(s, m)}</div>`;
     bindRp();
     RP.bindCovers($('#main'), holdToReveal);
     RP.mount($('#main'));
@@ -841,7 +864,7 @@ function renderRp() {
     if (s.phase === 'end' && confettiFor !== s.game) {
       confettiFor = s.game;
       const spyWon = s.end.winner === 'spy';
-      if (m.isSpy ? spyWon : !spyWon) RP.tvConfetti($('.r-final-art'));
+      if (m.isSpy ? spyWon : !spyWon) RP.tvConfetti($('.r8-final-hero'));
     }
   }
   RP.note(s, m, !['rpIntro', 'roles'].includes(s.phase) || !!m.mine);

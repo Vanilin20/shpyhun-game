@@ -1119,3 +1119,42 @@ body.shp-home #compactHome{display:none}
   .shp-lead{font-size:18px;margin-bottom:10px}
   body.tv .shp-primary{font-size:clamp(20px,1.6vw,25px)}
 }
+
+/* ===== Спільні вкладки Класика/Рольовий на стартових екранах (макет раунду 8, start.css): однакові розмір, місце й шрифт ===== */
+body.r8-start {
+  --r8-tab-top:20px;--r8-tab-h:48px;--r8-tab-gap:4px;
+  --r8-tab-width:min(calc(100vw - 32px),920px);
+  position:relative;
+}
+body.r8-start .r8-home-tabs{
+  position:absolute;z-index:10;left:50%;top:var(--r8-tab-top);transform:translateX(-50%);
+  margin:0;padding:0;box-sizing:border-box;width:var(--r8-tab-width);max-width:none;
+  height:var(--r8-tab-h);display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--r8-tab-gap);
+  border:0;border-block:1px solid #d6bba280;
+}
+body.r8-start .r8-home-tabs button{
+  all:unset;box-sizing:border-box;cursor:pointer;display:grid;place-items:center;
+  margin:3px 0;width:100%;height:calc(var(--r8-tab-h) - 8px);border-radius:0;
+  padding:0 10px;border:1px solid transparent;box-shadow:none;text-align:center;
+  font:700 14px/1.1 'PT Mono',monospace;letter-spacing:.075em;text-transform:uppercase;
+  background:var(--r8-off,#eddfc5);color:var(--r8-off-ink,#29211b);
+}
+body.r8-start .r8-home-tabs button.on{
+  background:var(--r8-on,#902e26);color:var(--r8-on-ink,#fff0d7);
+}
+body.r8-start .r8-home-tabs button:focus-visible{
+  outline:2px solid #f7d9a5;outline-offset:2px;
+}
+body.r8-start .r8-home-tabs button.on::before{content:none}
+body.r8-start.shp-home .shp-edition{padding-top:calc(var(--r8-tab-top) + var(--r8-tab-h) + 10px)}
+body.r8-start.roleplay-start{
+  --r8-on:#e6c692;--r8-on-ink:#281c15;--r8-off:#39201a;--r8-off-ink:#fff1d9;
+}
+body.r8-start.roleplay-start .r-home{padding-top:calc(var(--r8-tab-top) + var(--r8-tab-h) + 9px)}
+@media (min-width:900px){
+  body.r8-start{--r8-tab-top:30px;--r8-tab-h:57px}
+  body.r8-start .r8-home-tabs button{font-size:17px}
+  body.r8-start.shp-home .shp-edition{padding-top:calc(var(--r8-tab-top) + var(--r8-tab-h) + 12px)}
+  body.r8-start.shp-home .shp-layout{min-height:calc(100svh - 135px)}
+  body.r8-start.shp-home .shp-hero{height:clamp(414px,calc(100svh - 151px),680px)}
+}

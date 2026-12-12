@@ -71,7 +71,7 @@ const RP = (() => {
   const Pl = (st, id) => { const p = st.players.find(x => x.id === id) || { id, name: '?', char: '' }; return st.named && st.named[id] && !p.char ? { ...p, char: st.named[id] } : p; };
   const silOf = (st, id) => { const i = st.players.findIndex(p => p.id === id); return lobbySilhouette(Pl(st, id), Math.max(0, i)); };
   const roleOf = (st, id) => (st.rp && st.rp.roleOf[id]) || '';
-  function pola(st, id, { w = 120, h = 96, r = 0, pin = true, meId = '', extra = '', off = false } = {}) {
+  function pola(st, id, { w = 120, h = 96, r = 0, pin = false, meId = '', extra = '', off = false } = {}) {
     const p = Pl(st, id), you = meId && id === meId;
     const nm = (p.char || p.name) + (you ? ' (ти)' : '');
     return `<div class="r-pola ${off ? 'off' : ''}" style="--r:${r}deg;width:${w ? w + 'px' : 'auto'};${h ? `--h:${h}px` : ''}"><div class="ph s${silOf(st, id)}" data-n="${esc(p.char ? p.name : '№ ' + (st.players.findIndex(x => x.id === id) + 1))}"></div><div class="nm">${esc(nm)}</div></div>${pin ? `<img class="r-pin" src="${A}pin.webp" alt="" style="left:${w ? Math.round(w / 2 - 14) + 'px' : 'calc(50% - 14px)'};top:-14px">` : ''}${extra}`;
@@ -103,7 +103,7 @@ const RP = (() => {
   }
   // гра на відстані: розповіді сцен пишуться в грі, розмови — у чаті
   const remote = s => !!(s.settings && s.settings.remote);
-  const storyPaper = (text, st = '') => paper('kraft', `<div class="r-narr r-story">${esc(text)}</div>`, { r: -1, label: 'розповідь', st: `margin-top:16px;${st}` });
+  const storyPaper = (text, st = '') => paper('kraft r8-story-slip', `<div class="r-narr r-story">${esc(text)}</div>`, { r: -1, label: 'розповідь', st: `margin-top:16px;${st}` });
   // стрічка чату для великого екрана (обговорення й додатковий раунд на відстані)
   const chatFeed = (s, n = 8) => {
     const list = (s.chat || []).slice(-n);
@@ -184,7 +184,7 @@ const RP = (() => {
   const foot = inner => inner ? `<div class="r-foot">${inner}</div>` : '';
   const hostSkip = (s, label = 'Далі без них →', wait = false) => s.amHost ? btn(label, `data-rp="next"${wait ? ' data-wait disabled' : ''}`) : '';
   const phoneControls = (s, action) => s.amHost || action ? foot(`<div class="r-turn-actions">${timerControls(s, 'data-rp')}${action}</div>`) : '';
-  const out = m => m.alive ? '' : `<div class="r-center">${dymo('тебе заарештовано — слухай далі', 'blk', '--r:1deg')}</div>`;
+  const out = m => m.alive ? '' : `<div class="r-center r8-status">${dymo('тебе заарештовано — слухай далі', 'blk', '--r:1deg')}</div>`;
   const doneOf = (s, ids) => { const d = new Set(s.done || []); return `${ids.filter(id => d.has(id)).length} / ${ids.length}`; };
 
   function idCard(s, m) {
@@ -212,14 +212,12 @@ const RP = (() => {
       case 'rpIntro':
         return `${hud(caseL, `${n} гравців`, { tools: false })}${ransom('Зачин', 34, 'margin-top:8px')}
           ${paper('tack', `<div class="r-typed" style="font-size:17px">${dropcap(rp.intro)}</div>`, { r: -1.2, label: 'для всіх', st: 'margin-top:14px' })}
-          <div class="r-grow"><img class="r-abs" src="${A}chalk.webp" alt="" style="right:-10px;top:0;width:200px;opacity:.22;transform:rotate(-12deg)"></div>
           ${foot(`<div class="r-hint" style="margin:0 0 14px">Прочитайте вголос, щоб чули всі.</div>${s.amHost ? btn('Роздати посвідчення', 'data-rp="next"') : '<div class="r-mono">Ведучий роздасть посвідчення.</div>'}`)}`;
       case 'roles': {
         if (step.game !== s.game) step = { game: s.game, dossier: false };
         if (m.mine) return `${hud(caseL, '')}${dossierCover(idCard(s, m))}<div class="r-grow"></div>
           ${foot(`<div class="r-mono">Прочитали: ${doneOf(s, s.players.map(p => p.id))}. Чекаємо інших…</div>${hostSkip(s)}`)}`;
         if (!step.dossier) return `${hud(caseL, `${n} гравців`, { tools: false })}${dossierCover(idCard(s, m))}
-          <div class="r-grow"><img class="r-abs" src="${A}boots-chalk.webp" alt="" style="left:10px;top:6px;width:70px;opacity:.18;transform:rotate(-20deg)"><img class="r-abs" src="${A}stamp.webp" alt="" style="right:6px;top:-16px;width:78px;transform:rotate(14deg)"></div>
           ${foot(`<div class="r-mono">Тримай телефон так, щоб ніхто не бачив.</div>${btn("Запам'ятав", 'data-rp="dossier-step"')}`)}`;
         return `${hud('Досьє', '', { tools: false })}${dossierCover(dossierCard(m, s))}<div class="r-grow"></div>
           ${foot(btn('Готовий', 'data-rp="ready"'))}`;
@@ -268,13 +266,13 @@ const RP = (() => {
       }
       case 'rpDiscuss':
         return `${hud('Перед арештом', 'усі разом', { rec: true, paused: s.paused })}${ransom('Обговорення', 30, 'margin-top:6px')}
-          <div class="r-discuss-clock"><div class="r-clockbig"><span data-clock></span></div><img src="${A}magnifier-hand.webp" alt=""></div>
+          <div class="r-discuss-clock"><div class="r-clockbig"><span data-clock></span></div></div>
           ${discussPrompt()}
           <div class="r-hint r-center">${remote(s) ? `${TXT.chat} ` : ''}${TXT.vote}</div>
           ${s.amHost ? phoneControls(s, btn('До голосування', 'data-rp="next"')) : ''}`;
       case 'vote': {
         const head = hud('Арешт', `голосів: ${doneOf(s, s.players.filter(p => p.alive).map(p => p.id))}`);
-        if (!m.alive) return `${head}${notice(s)}${out(m)}${ransom('Арешт', 34, 'margin-top:8px')}<div class="r-hint r-center">Інші голосують…</div>${foot(hostSkip(s))}`;
+        if (!m.alive) return `${head}${notice(s)}<section class="r8-witness">${ransom('Арешт', 34, 'margin-top:8px')}<img class="r8-witness-mark" src="${A}fingerprint.webp" alt="">${out(m)}<div class="r-hint r-center">Інші голосують…</div></section>${foot(hostSkip(s))}`;
         const cands = s.players.filter(p => p.alive && p.id !== m.id && (!s.cands || s.cands.includes(p.id)));
         return `${head}${notice(s)}${ransom('Кого арештувати?', 27, 'margin-top:4px')}
           <div class="r-hint r-center" style="margin-top:-4px">${TXT.vote}${s.need > 1 ? ' Цього разу арештують двох, за кого найбільше голосів.' : ''}</div>
@@ -285,11 +283,9 @@ const RP = (() => {
       case 'voteResult': {
         const r = s.res || {}, outs = r.outs || [];
         const counts = Object.entries(r.counts || {}).filter(([, c]) => c).sort((a, b) => b[1] - a[1]);
-        return `${hud('Арешт', '')}${ransom(outs.length ? 'Арештовано' : 'Нікого', 32, 'margin-top:6px')}
-          <div style="display:flex;justify-content:center;gap:16px;margin-top:10px">${outs.map((id, i) => `<div class="r-pw">${pola(s, id, { w: 150, h: 120, r: tilt(i), meId: m.id })}<img class="r-abs" src="${A}stamp.webp" alt="" style="right:-40px;top:-22px;width:84px;transform:rotate(12deg)"></div>`).join('')}</div>
-          <div class="r-center" style="margin-top:12px">${outs.map(id => dymo(roleOf(s, id), 'blk')).join(' ')}</div>
-          ${paper('crumple', `<div class="r-narr" style="font-size:16px">${counts.length ? counts.map(([id, c]) => `${esc(Pl(s, id).char || Pl(s, id).name)} — ${c}`).join('<br>') : 'Голосів не було.'}</div>`, { r: -1.5, label: 'голоси', st: 'margin-top:14px;width:70%' })}
-          <div class="r-grow"></div>${foot(`<div class="r-hint" style="margin-bottom:14px">Хто це насправді — стане відомо далі.</div>${s.amHost ? btn('Далі', 'data-rp="next"') : ''}`)}`;
+        return `${hud('Арешт', '')}${ransom(outs.length ? 'Арештовано' : 'Нікого', 32, 'margin-top:6px')}<section class="r8-arrest-docket${outs.length ? ' r8-with-portraits' : ''}">${outs.length ? `<div class="r8-arrest-portraits">${outs.map((id, i) => `<div class="r-pw">${pola(s, id, { w: 150, h: 120, r: tilt(i), meId: m.id })}</div>`).join('')}
+          <div class="r-center" style="margin-top:12px">${outs.map(id => dymo(roleOf(s, id), 'blk')).join(' ')}</div></div>` : ''}${paper('crumple', `<div class="r-narr" style="font-size:16px">${counts.length ? counts.map(([id, c]) => `<span class="r8-line"><span class="r8-who">${esc(Pl(s, id).char || Pl(s, id).name)}</span> <span class="r8-n">— ${c}</span></span>`).join('') : 'Голосів не було.'}</div>`, { r: -1.5, label: 'голоси', st: 'margin-top:14px;width:70%' })}</section>
+          ${foot(`<div class="r-hint" style="margin-bottom:14px">Хто це насправді — стане відомо далі.</div>${s.amHost ? btn('Далі', 'data-rp="next"') : ''}`)}`;
       }
       case 'guess':
         if (m.canGuess) return `${hud('Шанс убивці', '')}${ransom('Твій шанс', 34, 'margin-top:8px')}${arrestedPhotos(s)}
@@ -308,11 +304,10 @@ const RP = (() => {
       case 'end': {
         const e = s.end, spyWon = e.winner === 'spy', iWon = m.isSpy ? spyWon : !spyWon, ks = e.spyIds, mk = ks.length > 1;
         return `${hud(esc(e.location), '', { tools: false })}${ransom('Справу закрито', 28, 'margin-top:2px')}
-          <div class="r-center">${dymo(endTag(spyWon, mk), spyWon ? 'blk' : '', '--r:-1deg')} ${dymo(iWon ? 'ти переміг' : 'поразка', iWon ? '' : 'blk', '--r:2deg')}</div>
-          ${paper('tall', `<div class="r-typed">${dropcap(rp.plan)}</div><div class="r-remind">${endExplanation(s, e)}</div>`, { r: -1, label: 'як було задумано', st: 'margin-top:8px' })}
-          <div class="r-final-line"><div>${dymo(mk ? 'убивці' : 'убивця', '', '--r:-3deg')}
+          <section class="r8-final-hero${mk ? ' many' : ''}"><div class="r-center">${dymo(endTag(spyWon, mk), spyWon ? 'blk' : '', '--r:-1deg')} ${dymo(iWon ? 'ти переміг' : 'поразка', iWon ? '' : 'blk', '--r:2deg')}</div><div class="r-final-line"><div>${dymo(mk ? 'убивці' : 'убивця', '', '--r:-3deg')}
             <div class="r-wall" style="--c:${ks.length}">${finalPhotos(s, m.id)}</div></div>
-            <div class="r-final-art"><img src="${A}det-squint.webp" alt=""></div></div>
+            </div></section>
+          ${paper('tall', `<div class="r-typed">${dropcap(rp.plan)}</div><div class="r-remind">${endExplanation(s, e)}</div>`, { r: -1, label: 'як було задумано', st: 'margin-top:8px' })}
           ${records(s)}
           ${foot(s.amHost ? `${btn('Нова справа', 'data-rp="start"')}<button class="r-ticket" data-rp="lobby">У лобі</button>` : `<div class="r-mono">Нову справу почне ${esc(Pl(s, s.hostId).name)}.</div>`)}`;
       }
@@ -392,7 +387,7 @@ const RP = (() => {
  ${remote(s) && !after ? (sc.text.length > 600
             // довга розповідь: репліка ведучого рядком над текстом, уся площа — під розповідь
             ? `<div class="r-abs r-tv-story has-text r-tv-long"><section class="r-record r-tv-storybox"><p class="r-tv-hostline">${dymo('ведучий', 'blk')} ${esc(quote(sc.host))}</p><h2>Розповідь</h2><div class="r-story" data-turn="${esc(s.turnId || '')}">${esc(sc.text)}</div></section></div>`
-            : `<div class="r-abs r-tv-story${sc.text ? ' has-text' : ''}">${paper('tack', `<div class="r-narr">${esc(quote(sc.host))}</div>`, { r: 1, label: 'ведучий', labelTop: 4 })}
+            : `<div class="r-abs r-tv-story${sc.text ? ' has-text' : ''}">${paper('tack r8-story-slip', `<div class="r-narr">${esc(quote(sc.host))}</div>`, { r: 1, label: 'ведучий', labelTop: 4 })}
              ${sc.text ? `<section class="r-record r-tv-storybox"><h2>Розповідь</h2><div class="r-story" data-turn="${esc(s.turnId || '')}">${esc(sc.text)}</div></section>` : `<p class="r-hint">${esc(roleOf(s, cur))} пише розповідь…</p>`}</div>`)
           : paper('tack', `<div class="r-narr">${esc(quote(sc.host))}</div>`, { r: 1, label: 'ведучий', labelTop: 4, st: 'position:absolute;left:350px;top:90px;width:520px' })}
           ${remote(s) && !after ? '' : after ? paper('crumple', `<div class="r-narr" style="color:#5b120e">${esc(quote(sc.after.text))}</div>`, { r: 2, st: 'position:absolute;left:430px;top:380px;width:440px' }).replace('<div class="r-narr"', `${dymo('уточнення', '', 'top:-6px;left:14px;--r:-3deg')}<div class="r-narr"`) : `<div class="r-abs r-hint" style="left:380px;top:470px">${TXT.listen}</div>`}
@@ -644,9 +639,9 @@ const RP = (() => {
   const codeRow = (button, label) => `<div class="r-chalkrow"><label class="r-chalk-field"><span>Код</span><input type="text" id="codeIn" maxlength="4" placeholder="_ _ _ _" autocomplete="off" autocapitalize="characters" aria-label="Код кімнати"></label><button class="r-chalk-go" id="${button}">${label}</button></div>`;
   const nameField = name => `<input type="text" id="nameIn" class="r-hname" maxlength="16" placeholder="${esc(egName('player'))}" aria-label="Твоє ім'я" value="${esc(name)}" autocomplete="off">`;
   const tvLink = '<a class="r-tvlink" href="/screen">Є ноутбук чи ТВ? Великий екран →</a>';
+  // вкладки Класика/Рольовий сторінка ставить над екраном сама (спільні для обох стартів)
   function home(name, msg) {
-    return `${homeTabs('roleplay')}
-      <div class="r-hcover">
+    return `<div class="r-hcover">
         ${ransom('ШПИГУН', 46)}
         <div class="r-center r-hcover-plate">${dymo('рольова справа', '', '--r:-1deg')}</div>
         ${homeDetectives()}
@@ -675,20 +670,69 @@ const RP = (() => {
         <button class="r-link" id="otherBtn">Інша кімната</button>
       </div>`;
   }
-  // стартовий екран великого екрана в рольовому режимі: та сама обкладинка, у дві колонки
-  function tvHome(msg) {
-    return tvPage(`<div class="r-tv-head">${homeTabs('roleplay')}${tvHomeLink}</div>`, `<div class="r-tv-home">
-      <div class="r-tv-home-case r-hcover">${ransom('ШПИГУН', 58)}
+  // старт рольового на ноутбуці й великому екрані (макет 8): обкладинка ліворуч, поля й правила праворуч
+  const homeCase = size => `<div class="r-tv-home-case r-hcover">${ransom('ШПИГУН', size)}
+        <div class="r-center r-hcover-plate">${dymo('рольова справа', '', '--r:-1deg')}</div>
+        ${homeDetectives()}
+        ${homeHook()}
+      </div>`;
+  function wideHome(name, msg) {
+    return tvPage('', `<div class="r-tv-home">
+      ${homeCase(58)}
+      <div class="r-tv-home-form">${homeMsg(msg)}${nameField(name)}${chalkBtn('Створити справу', 'id="createBtn"')}${codeRow('joinBtn', 'Увійти')}${tvLink}
+        <section class="myrooms r-myrooms" id="myrooms" hidden></section>
+        ${rulesCards(false)}
+      </div>
+    </div>`);
+  }
+  // сцена 1280×720 під вкладками: масштаб так, щоб вміст не заходив під вкладки й не виходив за низ
+  function fitStart(stage) {
+    if (!stage) return;
+    const tabs = document.querySelector('.r8-home-tabs');
+    const below = tabs ? tabs.getBoundingClientRect().bottom + 6 : 0;
+    // реальна висота вмісту в одиницях сцени: повідомлення про помилку чи список кімнат можуть подовжити форму
+    const now = stage.getBoundingClientRect(), k0 = now.width / 1280 || 1;
+    let top = 92, bottom = 700;
+    stage.querySelectorAll('.r-tv-home-case, .r-tv-home-form').forEach(el => {
+      const r = el.getBoundingClientRect();
+      top = Math.min(top, (r.top - now.top) / k0);
+      bottom = Math.max(bottom, (r.bottom - now.top) / k0);
+    });
+    const H = bottom + 20;
+    const k = Math.min(innerWidth / 1280, innerHeight / (H - top + 92), Math.max(0, innerHeight - below) / (H - top));
+    stage.style.setProperty('--k', k);
+    // верх вмісту — під вкладками, низ — не нижче краю вікна
+    stage.style.top = Math.max(below + (360 - top) * k, Math.min(innerHeight / 2, innerHeight - (H - 360) * k)) + 'px';
+  }
+  // великий екран на вузькому вікні (телефон): звичайна одноколонкова розкладка, як старт телефона
+  function screenHome(msg) {
+    return `<div class="r-hcover">
+        ${ransom('ШПИГУН', 46)}
         <div class="r-center r-hcover-plate">${dymo('рольова справа', '', '--r:-1deg')}</div>
         ${homeDetectives()}
         ${homeHook()}
       </div>
+      ${ransom('Великий екран', 30)}
+      <p class="r-hint r-center">Тут уся компанія бачить справу: QR для входу, сцени, підозрюваних і розв'язку. Грають усі з телефонів.</p>
+      ${homeMsg(msg)}
+      <div class="r-foot nonote r-homeform">
+        ${chalkBtn('Нова справа —\nведучий цей екран', 'id="newBtn"')}
+        ${codeRow('showBtn', 'Показати')}
+        <a class="r-tvlink" href="/">← На головну</a>
+      </div>
+      ${rulesCards()}`;
+  }
+  // стартовий екран великого екрана в рольовому режимі: та сама обкладинка, у дві колонки
+  function tvHome(msg) {
+    return tvPage('', `<div class="r-tv-home">
+      ${homeCase(58)}
       <div class="r-tv-home-form">
         ${ransom('Великий екран', 34)}
         <p class="r-hint r-center">Тут уся компанія бачить справу: QR для входу, сцени, підозрюваних і розв'язку. Грають усі з телефонів.</p>
         ${homeMsg(msg)}
         ${chalkBtn('Нова справа —\nведучий цей екран', 'id="newBtn"')}
         ${codeRow('showBtn', 'Показати')}
+        <a class="r-tvlink" href="/">← На головну</a>
         ${rulesCards(false)}
       </div>
     </div>`);
@@ -734,7 +778,7 @@ const RP = (() => {
     const self = p.id === m?.id, host = p.id === s.hostId;
     return `<div class="r-pw r-arrival${p.online ? '' : ' r-offl'}" style="--arrival:${Math.min(i, 5) * 24}ms"
         data-lobby-player="${p.id}" data-lobby-name="${esc(p.name)}">
-      ${pola(s, p.id, { w: 0, h: m ? 76 : 98, r: tilt(i) / 2 })}
+      ${pola(s, p.id, { w: 0, h: m ? 76 : 98, r: tilt(i) / 2, pin: true })}
       <span class="r-offline" ${p.online ? 'hidden' : ''}>Поза мережею</span>
       ${self || host ? `<div class="r-lobby-badges"><span>${self && host ? 'Ти · ведучий' : self ? 'Ти' : 'Ведучий'}</span></div>` : ''}
       ${self ? `<button class="r-kick r-change-sil" data-lobby-sil="${silOf(s, p.id) % 6 + 1}" aria-label="Змінити силует" title="Інший силует">↻</button>` : ''}
@@ -851,7 +895,7 @@ const RP = (() => {
   }
   // перемикач режимів на стартовому екрані (і в газеті, і в справі)
   function homeTabs(mode) {
-    return `<div class="home-tabs" role="tablist">${[['classic', 'Класика'], ['roleplay', 'Рольовий']].map(([k, l]) => `<button role="tab" data-home="${k}" class="${mode === k ? 'on' : ''}" aria-selected="${mode === k}">${l}</button>`).join('')}</div>`;
+    return `<div class="home-tabs r8-home-tabs" role="tablist">${[['classic', 'Класика'], ['roleplay', 'Рольовий']].map(([k, l]) => `<button role="tab" data-home="${k}" class="${mode === k ? 'on' : ''}" aria-selected="${mode === k}">${l}</button>`).join('')}</div>`;
   }
   function lobbyTabs(s) {
     const rp = s.settings.mode === 'roleplay', ed = s.amHost, [a, b] = s.rpRange || [4, 12], n = s.players.length;
@@ -876,6 +920,6 @@ const RP = (() => {
     setTimeout(() => layer.remove(), 4500);
   }
 
-  return { phone, tv, chatKey, mount, note, showDossier, bindCovers, runAction, runTurnAction, bindTvActions, bindSound, lobbyTabs, home, join, tvHome, homeTabs, lobby, tvLobby, updateLobby, tvConfetti,
+  return { phone, tv, chatKey, mount, note, showDossier, bindCovers, runAction, runTurnAction, bindTvActions, bindSound, lobbyTabs, home, join, tvHome, screenHome, wideHome, fitStart, homeTabs, lobby, tvLobby, updateLobby, tvConfetti,
     stepOf: s => step.game === s.game && step.dossier, nextStep: s => { step = { game: s.game, dossier: true }; }, startOk };
 })();

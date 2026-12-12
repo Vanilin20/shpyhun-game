@@ -147,16 +147,21 @@ function syncLobbySilhouettes(root, players) {
   root.querySelectorAll('[data-lobby-player]').forEach(card => {
     const sil = silhouettes.get(card.dataset.lobbyPlayer);
     if (!sil) return;
-    // силуети — лише в Рольовому; у Класиці на картці ініціали
-    const portrait = card.querySelector('.r-pola .ph');
-    const current = portrait && [...portrait.classList].find(c => /^s[1-6]$/.test(c));
-    if (current && current !== `s${sil}`) portrait.classList.replace(current, `s${sil}`);
+    const image = card.querySelector('.lobby-portrait img');
+    if (image) {
+      const src = `/rp/sil-${sil}.webp`;
+      if (image.getAttribute('src') !== src) image.src = src;
+    } else {
+      const portrait = card.querySelector('.r-pola .ph');
+      const current = portrait && [...portrait.classList].find(c => /^s[1-6]$/.test(c));
+      if (current && current !== `s${sil}`) portrait.classList.replace(current, `s${sil}`);
+    }
     const button = card.querySelector('[data-lobby-sil]');
     if (button) button.dataset.lobbySil = sil % 6 + 1;
   });
 }
-// картка гравця в лобі Класики: ініціали, як до силуетів (картинки з public/rp/ — лише для Рольового)
-const lobbyPortrait = (p, cls = '') => `<span class="lobby-portrait" aria-hidden="true">${av(p, cls)}</span>`;
+// силуети на картках гравців у лобі Класики автор лишив (правило про public/rp/ — про рольове оформлення, не про силуети)
+const lobbyPortrait = sil => `<span class="lobby-portrait" aria-hidden="true"><img src="/rp/sil-${sil}.webp" alt=""></span>`;
 
 // ---------- зв'язок із сервером: SSE, а якщо проксі його гальмує — опитування ----------
 function Live({ room, token = '', key = '', onState, onNoRoom }) {
