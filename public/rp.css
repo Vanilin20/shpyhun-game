@@ -207,15 +207,18 @@ body.rp.tv .r-tv-home-link:focus-visible{outline:2px solid #fbd399;outline-offse
 .rpv .home-tabs button.on{background:#d8bd86;color:#3a2414;box-shadow:0 -2px 8px #0006}
 .r-home{padding-top:22px}
 .r-small{margin:10px 0 0;font:500 13.5px/1.4 'Lora';color:#4a3826}
-.r-homeart{min-height:170px}
+.r-homeart{display:flex;justify-content:center;align-items:flex-end;gap:18px;margin:2px 0 4px;pointer-events:none}
+.r-homeart img{width:92px;height:auto;transform:rotate(var(--r,0deg))}
+.r-home-msg{margin:8px 0}
+.r-nowrap{white-space:nowrap}
 .r-homeform{padding-bottom:28px}
 .r-field{display:block}
 .r-field>span{display:block;font:700 11px 'PT Mono';letter-spacing:.16em;text-transform:uppercase;color:#e6c9a6;text-shadow:0 1px 2px #000}
 .r-homeform .r-input{margin-bottom:24px}
 .r-or{margin:22px 0 4px;text-align:center;font:italic 600 14px 'Lora';color:#e6c9a6;text-shadow:0 1px 2px #000}
-.r-joinrow{display:flex;gap:10px;align-items:center}
-.r-joinrow .r-input{flex:1;margin:6px 0;text-transform:uppercase;letter-spacing:.3em;text-align:center}
-.r-join{all:unset;cursor:pointer;font:700 13px 'PT Mono';letter-spacing:.16em;text-transform:uppercase;color:#fff2e6;background:#141110;padding:12px 16px 10px;border-radius:2px;box-shadow:0 3px 6px #000a}
+.r-joinrow{display:flex;gap:10px;align-items:stretch;margin:6px 0}
+.r-joinrow .r-input{flex:1;min-width:0;margin:0;text-transform:uppercase;letter-spacing:.3em;text-align:center}
+.r-join{all:unset;cursor:pointer;display:flex;align-items:center;justify-content:center;font:700 13px 'PT Mono';letter-spacing:.16em;text-transform:uppercase;color:#fff2e6;background:#141110;padding:12px 16px 10px;border-radius:2px;box-shadow:0 3px 6px #000a}
 .r-myrooms{margin-top:18px}
 .r-myrooms .sec-title{color:#f3dcbd;border-color:#e6c9a6aa}
 
@@ -261,7 +264,7 @@ body.rp.tv .r-tv-home-link:focus-visible{outline:2px solid #fbd399;outline-offse
 .r-game .r-grow{flex:none}
 .r-game .r-grow:empty{display:none}
 .r-game>.r-hud{
-  position:static;display:grid;grid-template-columns:minmax(0,1fr) auto 44px auto;gap:4px 8px;
+  position:static;display:grid;grid-template-columns:minmax(0,1fr) auto 44px;gap:4px 8px;
   align-items:center;font-size:13px;line-height:1.35;letter-spacing:.04em
 }
 .r-game>.r-hud>.r-hud-title,.r-game>.r-hud>.r-hud-detail{
@@ -278,17 +281,6 @@ body.rp.tv .r-tv-home-link:focus-visible{outline:2px solid #fbd399;outline-offse
 .r-game>.r-hud>.r-hud-detail{grid-column:1/-1;grid-row:2}
 .r-game>.r-hud>.r-hud-detail:empty{display:none}
 .r-game>.r-hud>.r-chat-tab{grid-column:3;grid-row:1;justify-self:end}
-.r-game>.r-hud>.r-room-menu{grid-column:4;grid-row:1;justify-self:end}
-.r-room-menu{position:relative;z-index:35}
-.r-room-menu>summary{list-style:none;min-height:40px}
-.r-room-menu>summary::-webkit-details-marker{display:none}
-.r-room-menu>summary:focus-visible,.r-room-actions a:focus-visible{outline:2px solid #ffcf94;outline-offset:2px}
-.r-room-actions{
-  position:absolute;top:100%;right:0;display:grid;gap:6px;width:max-content;max-width:calc(100vw - 32px);
-  padding:8px;background:#2a1915;border:1px solid #a5714d;box-shadow:0 6px 12px #000a
-}
-.r-room-actions .r-llinks{display:grid;gap:6px}
-.r-room-actions .r-ticket{margin:0;min-height:44px;text-decoration:none}
 .r-chat-tab,.r-game .r-hud .r-chat-tab{
   position:relative;display:grid;place-items:center;width:44px;height:44px;padding:0;border:0;cursor:pointer;
   background:#d9b988 url(/rp/btn-kraft.webp) center/100% 100% no-repeat;color:#65241b;
@@ -472,8 +464,9 @@ body.rp .chat button:focus-visible,.rpv button.r-ticket:focus-visible,.rpv butto
 :is(.r-lobby,.r-tv-lobby-view) .r-lhead>span{color:#efcfaa;font:700 13px/1.4 'PT Mono',monospace;letter-spacing:.025em}
 .r-lhead [data-r-lobby-online]{color:#ffedc9}
 .r-lobby-wall .r-pola .nm{color:#29304d;font-size:21px;line-height:1.13;overflow-wrap:break-word}
-.r-lobby-badges{position:absolute;top:10px;left:12px;right:36px;display:flex;flex-wrap:wrap;gap:4px;pointer-events:none}
+.r-lobby-badges{position:absolute;left:50%;bottom:-11px;z-index:5;display:flex;gap:4px;pointer-events:none;transform:translateX(-50%) rotate(-2deg)}
 .r-lobby-badges>span{
+  white-space:nowrap;box-shadow:0 2px 4px #000a;
   padding:3px 6px;border:1px solid #b47454;border-radius:1px;background:#2a1915;color:#ffdfac;
   font:700 10px/1.2 'PT Mono',monospace;letter-spacing:.09em;text-transform:uppercase
 }
@@ -481,8 +474,8 @@ body.rp .chat button:focus-visible,.rpv button.r-ticket:focus-visible,.rpv butto
 :is(.r-lobby,.r-tv-lobby-view) .r-record summary{font-size:14px;letter-spacing:.085em}
 .r-pace-current{margin-left:auto;color:#f4ce9f;font:700 11px/1.25 'PT Mono',monospace;letter-spacing:.045em}
 :is(.r-lobby,.r-tv-lobby-view) .r-ticket{font-size:12px;letter-spacing:.075em}
-.r-tv-lobby-invite .r-lobby-qr{max-width:348px;margin:9px auto 0}
-.r-tv-lobby-invite .r-lqr{width:158px}
+.r-tv-lobby-invite .r-lobby-qr{max-width:none;margin:9px auto 0}
+.r-tv-lobby-invite .r-lqr{width:232px}
 .r-tv-lobby-invite .r-lobby-qr:has(.r-invite-alternate){max-width:none}
 .r-tv-lobby-invite .r-invite-layout:has(.r-invite-alternate){grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 .r-tv-lobby-invite .r-record{margin-top:9px}
@@ -600,3 +593,203 @@ body.rp .chat button:focus-visible,.rpv button.r-ticket:focus-visible,.rpv butto
   @keyframes r-start-stamp{from{opacity:.5;scale:1.07}70%{opacity:1;scale:.99}to{opacity:1;scale:1}}
   @keyframes r-unfold{from{opacity:0;transform:translateY(-3px)}to{opacity:1;transform:none}}
 }
+
+/* UI-5: стартовий екран, вхід за посиланням і лобі справи */
+.r-home .r-paper{margin-block:8px 4px}
+.r-home .r-small{font-size:12.5px;margin-top:6px}
+.r-homeform .r-input{margin-bottom:16px}
+.r-homeform .r-or{margin-top:16px}
+.r-join-card{position:relative;display:grid;justify-items:center;gap:6px;padding:6px 0 4px}
+.r-join-label{font:700 12px 'PT Mono',monospace;letter-spacing:.2em;text-transform:uppercase;color:#5a2a1a}
+.r-join-print{position:absolute;right:-6px;bottom:-14px;width:64px;opacity:.35;transform:rotate(14deg);pointer-events:none}
+.r-joinform{margin-top:18px}
+.r-joinform .r-link{margin-top:18px}
+.r-lobby-wall{row-gap:26px}
+.r-tv-head{flex:none;display:flex;align-items:center;justify-content:space-between;gap:16px}
+.rpv .r-tv-head>.home-tabs{width:360px;margin:0;flex:none}
+.r-tv-head .r-tv-home-link{margin-left:auto}
+.r-tv-lobby-more{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;align-items:start;margin-top:12px}
+.r-tv-lobby-more>.r-records{display:contents}
+.r-tv-lobby-more :is(.r-record,[data-r-lobby-scores]){margin:0}
+.r-tv-lobby-more [data-r-lobby-scores]:empty{display:none}
+.r-arr{font:700 1.25em/1 'PT Mono',monospace;margin-right:7px}
+.r-join-screen{min-height:100svh;display:flex;flex-direction:column;justify-content:center;box-sizing:border-box;padding-block:20px}
+.r-tv-lobby-invite .r-lrow{margin-top:12px}
+.r-tv-home{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:48px;align-items:center;height:100%;padding:0 30px}
+.r-tv-home-case .r-paper{margin-top:14px}
+.r-tv-home-case .r-typed{font-size:20px}
+.r-tv-home-form .r-hint{font-size:18px;margin:8px 0 18px}
+.r-tv-home-form .r-or{margin-top:18px}
+.r-tv-home-form .r-homeart{margin-top:22px}
+.r-tv-home-form .r-homeart img{width:120px}
+.r-tv-home-view .r-tv-scroll{overflow:hidden}
+@media (max-width:359px){
+  .r-lobby-header{gap:4px}
+  .rpv .r-lobby-header .r-ltabs button{font-size:11px;letter-spacing:.03em}
+}
+
+/* UI-6: обкладинка рольового (макет «5 · Обкладинка») і кнопка «Ж · крейда на асфальті» */
+.r-home{gap:12px}
+.r-hcover{display:flex;flex-direction:column;align-items:center;margin-top:6px}
+.r-hcover>.r-ransom{margin:0}
+.r-hcover-plate{margin-top:8px}
+.r-hcover-plate .r-dymo{letter-spacing:.2em}
+.r-dets{position:relative;width:100%;max-width:420px;aspect-ratio:390/272;margin:0 auto;pointer-events:none}
+.r-dets img{position:absolute;height:auto}
+.r-dets-lens{left:50%;top:14%;width:48%;margin-left:-24%;opacity:.2;transform:rotate(-10deg)}
+.r-dets-a{left:-1%;bottom:0;width:59%;transform:rotate(-5deg);filter:drop-shadow(8px 14px 14px #000b);z-index:2}
+.r-dets-b{right:-3%;bottom:2%;width:60.5%;transform:rotate(5deg);filter:drop-shadow(8px 14px 14px #000b);z-index:3}
+.r-hook{margin:6px 8px 0;text-align:center;font:italic 500 18px/1.35 'Lora',serif;color:#f1e3c2;text-shadow:0 1px 3px #000}
+.r-homeform{display:flex;flex-direction:column;gap:12px;padding-bottom:6px}
+.r-hname{display:block;box-sizing:border-box;width:100%;height:52px;margin:0;padding:0 14px;border:2px solid #e3c88f;border-radius:0;background:#f4e8c8;
+  font:600 20px 'Lora',serif;color:#2a1a10;text-align:center;outline:none;box-shadow:0 6px 14px #0008;-webkit-user-select:text;user-select:text}
+.r-hname::placeholder{color:#7d6a52;font-style:italic}
+.r-hname:focus-visible{outline:3px solid #fbd399;outline-offset:2px}
+.r-chalk,.r-chalkrow{background:#1a1919 url(/rp/black-paper.webp) center/cover;border-radius:6px;color:#f4f1ea;
+  filter:drop-shadow(3px 0 0 #f4f1ea) drop-shadow(-3px 0 0 #f4f1ea) drop-shadow(0 3px 0 #f4f1ea) drop-shadow(0 -3px 0 #f4f1ea) drop-shadow(0 10px 12px #000a)}
+.r-chalk{all:unset;box-sizing:border-box;position:relative;display:block;width:calc(100% - 6px);margin:3px;height:100px;overflow:hidden;cursor:pointer;
+  background:#1a1919 url(/rp/black-paper.webp) center/cover;border-radius:6px;color:#f4f1ea;
+  filter:drop-shadow(3px 0 0 #f4f1ea) drop-shadow(-3px 0 0 #f4f1ea) drop-shadow(0 3px 0 #f4f1ea) drop-shadow(0 -3px 0 #f4f1ea) drop-shadow(0 10px 12px #000a)}
+.r-chalk-body{position:absolute;left:-18px;top:-16px;width:150px;transform:rotate(-12deg);pointer-events:none}
+.r-chalk-boots{position:absolute;right:8px;top:8px;width:44px;opacity:.55;transform:rotate(20deg);pointer-events:none}
+.r-chalk>span{position:absolute;inset:0 44px 0 112px;display:flex;align-items:center;font:400 27px/1.05 'Pangolin',cursive;text-transform:uppercase;color:#f4f1ea;text-shadow:0 0 2px #fff8}
+.r-chalk:focus-visible{outline:3px solid #fbd399;outline-offset:5px}
+.r-chalk:active{transform:translateY(1px)}
+.r-chalk:disabled{cursor:default;opacity:.6}
+.r-chalkrow{box-sizing:border-box;display:flex;align-items:center;gap:10px;margin:3px;padding:10px 12px}
+.r-chalk-field{flex:1;min-width:0;display:flex;align-items:center;gap:8px;font:400 20px 'Pangolin',cursive;text-transform:uppercase;color:#f4f1ea;white-space:nowrap}
+.r-chalk-field input{flex:1;min-width:0;height:44px;box-sizing:border-box;margin:0;padding:0 4px;border:0;border-bottom:3px dashed #f4f1eacc;border-radius:0;background:transparent;
+  font:400 26px 'Pangolin',cursive;letter-spacing:6px;text-transform:uppercase;color:#f4f1ea;caret-color:#f4f1ea;outline:none;-webkit-user-select:text;user-select:text}
+.r-chalk-field input::placeholder{color:#f4f1ea88;letter-spacing:2px}
+.r-chalk-field input:focus-visible{border-bottom-color:#fbd399}
+.r-chalk-go{all:unset;box-sizing:border-box;flex:none;height:44px;display:flex;align-items:center;padding:0 14px;border:3px solid #f4f1ea;border-radius:50% 46% 52% 44%;cursor:pointer;
+  font:400 17px 'Pangolin',cursive;text-transform:uppercase;color:#f4f1ea}
+.r-chalk-go:focus-visible{outline:3px solid #fbd399;outline-offset:3px}
+.r-chalk-go:disabled{opacity:.6;cursor:default}
+.r-chalk-name input{font-size:22px;letter-spacing:1px;text-transform:none}
+.r-chalk-name input::placeholder{letter-spacing:0}
+.r-joinform .r-chalk>span{inset:0 56px 0 96px;justify-content:center;font-size:30px}
+.r-tvlink{display:block;margin:2px 0 0;text-align:center;white-space:nowrap;font:600 19px 'Caveat',cursive;color:#e3c88f;text-shadow:0 1px 2px #000}
+.r-tvlink:focus-visible{outline:2px solid #fbd399;outline-offset:3px}
+.r-home .r-myrooms{margin-top:6px}
+.r-rules{margin:28px 0 30px;text-align:center}
+.r-rules-kicker{font:700 13px 'Cousine',monospace;letter-spacing:.24em;text-transform:uppercase;color:#e3c88f}
+.r-rules-title{margin:2px 0 0;font:700 28px 'Oswald',sans-serif;letter-spacing:.04em;text-transform:uppercase;color:#f1e3c2}
+.r-rules-list{list-style:none;margin:14px 0 0;padding:0;display:flex;flex-direction:column;gap:12px;text-align:left}
+.r-rule{display:flex;gap:14px;align-items:flex-start;padding:14px;background:#151313 url(/rp/black-paper.webp) center/cover;box-shadow:0 8px 16px #0008;color:#f1e3c2}
+.r-rule img{width:46px;flex:none}
+.r-rule b{display:block;font:700 16px 'Oswald',sans-serif;letter-spacing:.03em;text-transform:uppercase;color:#e8404a}
+.r-rule p{margin:3px 0 0;font:500 14px/1.4 'Lora',serif}
+.r-rules-flow{margin:12px 0 0;font:700 11px/1.6 'Cousine',monospace;letter-spacing:.06em;text-transform:uppercase;color:#e3c88f}
+.r-lobby-rules p{margin:6px 0 0}
+/* великий екран: обкладинка зліва, кнопка Ж, код і правила 2×2 справа */
+.r-tv-home{grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr);gap:40px;padding:0 10px}
+.r-tv-home .r-hcover{margin:0}
+.r-tv-home .r-dets{max-width:470px}
+.r-tv-home .r-hook{font-size:22px}
+.r-tv-home-form{display:flex;flex-direction:column;gap:12px}
+.rpv.tv .r-tv-home-form .r-hint{font-size:16px;line-height:1.3;margin:0}
+.r-tv-home-form .r-chalk{height:92px}
+.r-tv-home-form .r-chalk>span{font-size:26px}
+.r-tv-home-form .r-rules{margin:4px 0 0}
+.r-tv-home-form .r-rules-list{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.r-tv-home-form .r-rule{gap:10px;padding:10px}
+.r-tv-home-form .r-rule img{width:34px}
+.r-tv-home-form .r-rule b{font-size:14px}
+.r-tv-home-form .r-rule p{font-size:12.5px;line-height:1.32}
+.r-tv-home-form .r-rules-flow{margin-top:8px;font-size:10px;line-height:1.45}
+@media (max-width:359px){
+  .r-hook{font-size:15px;margin-inline:0}
+  .r-chalk{height:92px}
+  .r-chalk-body{width:130px}
+  .r-chalk>span{inset:0 36px 0 96px;font-size:24px}
+  .r-chalkrow{padding:8px 10px;gap:8px}
+  .r-chalk-field{font-size:18px;gap:6px}
+  .r-chalk-field input{font-size:22px;letter-spacing:4px}
+  .r-chalk-go{font-size:15px;padding:0 10px}
+  .r-tvlink{font-size:17px}
+}
+.r-chalkrow.r-chalk-name{flex:none}
+.rpv .r-chalk-field input:focus{outline:none;box-shadow:none}
+.rpv .r-chalk-field input::placeholder{font-style:normal;font-family:'Pangolin',cursive}
+/* UI-6: ШПИГУН на обкладинці масштабується від ширини колонки (≈90% її ширини) */
+.r-hcover{container-type:inline-size;width:100%}
+.r-hcover>.r-ransom{--h:18.6cqi!important}
+/* UI-6, варіант 2: зачіпка крейдою на червоному фоні й скромне поле імені */
+.r-hook{margin:6px 0 0;font:400 20px/1.3 'Pangolin',cursive;color:#f4f1ea;text-shadow:0 0 2px #fff6}
+.r-tv-home .r-hook{font-size:24px}
+.rpv .r-hname{height:50px;border:0;border-bottom:3px dashed #f4f1eacc;background:#00000040;box-shadow:none;
+  font:400 24px 'Pangolin',cursive;color:#f4f1ea;caret-color:#f4f1ea}
+.rpv .r-hname::placeholder{font:400 24px 'Pangolin',cursive;font-style:normal;color:#f4f1ea80}
+.rpv .r-hname:focus{outline:none}
+.rpv .r-hname:focus-visible{outline:none;border-bottom-color:#fbd399;background:#00000059}
+@media (max-width:359px){.r-hook{font-size:18px}}
+/* темний відбиток на чорному папері: освітлюємо до сіро-крейдяного, лишається декором */
+.r-rule img.r-rule-ic-fingerprint{filter:invert(1) brightness(.9);opacity:.4}
+/* UI-7: посилання внизу сторінки замість меню «Дії» (як у Класиці: пунктир, іконки) */
+.r-pagelinks{display:flex;flex-direction:column;align-items:center;gap:2px;margin:18px 0 0;padding-bottom:18px}
+.r-plinks{display:flex;flex-wrap:wrap;justify-content:center;gap:0 14px}
+.r-plink{all:unset;box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:10px 8px;cursor:pointer;
+  font:700 12px 'PT Mono',monospace;letter-spacing:.08em;text-transform:uppercase;color:#f3dcbd;text-shadow:0 1px 2px #000;
+  text-decoration:underline dotted;text-underline-offset:4px}
+.r-plink svg{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:2}
+.r-plink:hover{color:#fff3dc}
+.r-plink:focus-visible{outline:2px solid #ffcf94;outline-offset:2px}
+
+/* Фаза імен: підказка, як у Класиці */
+.r-name-tip{margin:10px 6px 0;text-align:center}
+
+/* «Код справи» в лобі (еталон автора): чорний зім'ятий папір, код крейдою,
+   QR у прозорому пакеті для речових доказів, кнопки — крейдяні овали */
+.r-lobby-qr.r-evid{position:relative;max-width:none;margin:8px 0 4px;padding:14px 14px 16px;border-radius:4px;color:#f4f1ea;
+  background:#1a1919 url(/rp/black-paper.webp) center/cover;box-shadow:0 12px 24px #000c}
+.r-evid-head{text-align:center;font:400 20px 'Pangolin',cursive;letter-spacing:.12em;text-transform:uppercase;text-shadow:0 0 2px #fff6}
+.r-evid-code{width:max-content;max-width:100%;margin:0 auto;padding:0 .08em 4px .28em;font:400 62px/1.05 'Pangolin',cursive;letter-spacing:.2em;
+  text-shadow:0 0 3px #fff8;border-bottom:4px solid #f4f1eacc;border-radius:0 0 40% 50% / 0 0 8px 6px;transform:rotate(-1deg)}
+.r-evid-body{display:grid;grid-template-columns:minmax(0,46%) minmax(0,1fr);gap:14px;align-items:center;margin-top:16px}
+.r-evid-bag{position:relative;min-width:0;padding:22px 9px 10px;border-radius:4px;transform:rotate(-2deg);border:1px solid #ffffff55;
+  background:linear-gradient(115deg,#ffffff38 0 18%,#ffffff12 19% 55%,#ffffff2a 56% 60%,#ffffff10 61%),#ffffff10;
+  box-shadow:0 10px 18px #000a,inset 0 0 0 5px #ffffff10,inset 0 0 16px #ffffff22}
+.r-evid-zip{position:absolute;left:6px;right:6px;top:7px;height:8px;border-top:4px solid #c3241d;border-bottom:2px solid #ffffff70;border-radius:2px}
+.r-evid-tag{display:grid;gap:1px;padding:4px 7px 5px;background:#f2ede4;border:1.5px solid #c3241d;color:#2b2623;
+  font:700 9px/1.35 'PT Mono',monospace;text-transform:uppercase;letter-spacing:.04em}
+.r-evid-tag b{color:#c3241d;font-size:10px;letter-spacing:.12em;border-bottom:1px solid #c3241d;padding-bottom:1px;margin-bottom:2px}
+.r-evid-tag span{display:flex;align-items:baseline;gap:6px;min-width:0;white-space:nowrap}
+.r-evid-tag i{min-width:0;overflow:hidden;text-overflow:ellipsis;font:600 15px/1 'Caveat',cursive;color:#1f2a5e;text-transform:none;letter-spacing:0}
+.r-evid-note{margin-top:8px;padding:10px;background:url(/rp/note-crumple.webp) center/100% 100%;transform:rotate(1.5deg)}
+.r-evid .r-lqr{width:100%;max-width:none}
+.r-evid-copy{min-width:0;text-align:left}
+.r-evid-cap{display:grid;gap:6px;margin:0;font:400 19px/1.15 'Pangolin',cursive;color:#f4f1ea;text-shadow:0 0 2px #fff6}
+.r-evid-cap strong{font-weight:400}
+.r-evid-cap span{font-size:14px;color:#f4f1eacc}
+.r-lrow.r-evid-btns{flex-direction:column;flex-wrap:nowrap;align-items:stretch;gap:10px;margin-top:14px}
+.r-evid .r-chalk-go{justify-content:center;height:44px;padding:0 8px;font:400 16px 'Pangolin',cursive;letter-spacing:.02em}
+.r-evid .r-invite-alternate.r-link{display:block;margin-top:10px;color:#f4f1eacc;font-size:12px}
+@media (max-width:359px){
+  .r-evid-code{font-size:52px}
+  .r-evid-body{gap:10px}
+  .r-evid-cap{font-size:16px}.r-evid-cap span{font-size:12.5px}
+  .r-evid .r-chalk-go{font-size:14px;padding:0 4px}
+}
+/* великий екран: колонка вужча, тож пакет з QR 232px по центру, підпис і кнопки під ним */
+.r-tv-lobby-invite .r-lobby-qr.r-evid{margin:0;padding:8px 16px 12px}
+.r-tv-lobby-invite .r-evid-head{font-size:16px;line-height:1.1}.r-tv-lobby-invite .r-evid-code{font-size:46px;line-height:1}
+.r-tv-lobby-invite .r-evid-body{grid-template-columns:1fr;justify-items:center;gap:6px;margin-top:8px}
+.r-tv-lobby-invite .r-evid-bag{width:auto;padding:22px 12px 10px}
+.r-tv-lobby-invite .r-evid-tag{font-size:10px}.r-tv-lobby-invite .r-evid-tag i{font-size:17px}
+.r-tv-lobby-invite .r-evid .r-lqr{width:232px;margin:0 auto}
+.r-tv-lobby-invite .r-evid-copy{text-align:center}
+.r-tv-lobby-invite .r-evid-cap{font-size:18px;gap:2px}.r-tv-lobby-invite .r-evid-cap span{font-size:14px}
+.r-tv-lobby-invite .r-lrow.r-evid-btns{flex-direction:row;justify-content:center;gap:14px;margin-top:6px}
+.r-tv-lobby-invite .r-evid .r-chalk-go{padding:0 14px}
+/* COURIER-1: на 320 px QR над текстом і кнопками — більший QR і вміщається «Справа №» з найширшим кодом */
+@media (max-width:359px){
+  .r-evid-body{grid-template-columns:1fr;justify-items:center;gap:12px;margin-top:12px}
+  .r-evid-bag{width:min(236px,100%)}
+  .r-evid-copy{width:100%;text-align:center}
+  .r-evid-cap{font-size:17px}
+  .r-lrow.r-evid-btns{flex-direction:row;gap:10px;margin-top:10px}
+  .r-evid .r-chalk-go{flex:1}
+}
+/* COURIER-1: на ТВ відбиток у картці «Як грати» виразніший за фактуру чорного паперу */
+.rpv.tv .r-rule img.r-rule-ic-fingerprint{filter:invert(1) brightness(1.25) contrast(1.35) drop-shadow(0 0 2px #fff6);opacity:.9}

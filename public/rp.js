@@ -125,9 +125,12 @@ const RP = (() => {
       setTimeout(() => toast(Sound.running ? 'Має бути чути. Перевір гучність і беззвучний режим' : 'Браузер заблокував звук — торкнись екрана ще раз'), 150);
     };
   }
-  const leaveLink = () => '<button class="r-ticket r-ticket-exit" id="leaveBtn">Вийти з кімнати</button>';
-  const roomMenu = (extra = '') => `<details class="r-room-menu"><summary class="r-ticket">Дії</summary>
-    <div class="r-room-actions">${extra}${soundLinks()}${leaveLink()}</div></details>`;
+  // посилання внизу сторінки, як у Класиці: великий екран, звук, мої кімнати, вихід (без меню «Дії»)
+  const pageLinks = (s, lobby = false) => `<nav class="r-pagelinks" aria-label="Кімната">
+    ${lobby ? `<a class="r-plink" href="/screen?r=${encodeURIComponent(s.code)}">Великий екран →</a>` : ''}
+    <div class="r-plinks"><button class="r-plink" id="soundBtn">${Sound.on ? ICON.sound + 'Звук увімкнено' : ICON.mute + 'Звук вимкнено'}</button>${Sound.on ? '<button class="r-plink" id="soundTest">Перевірити звук</button>' : ''}
+    ${lobby ? '<button class="r-plink" id="homeBtn">☰ Мої кімнати</button>' : ''}<button class="r-plink" id="leaveBtn">${ICON.door}Вийти з кімнати</button></div>
+  </nav>`;
   const notice = s => s.notice ? `<div class="r-notice" role="status">${esc(s.notice)}</div>` : '';
   const dossierCover = content => `<div class="r-private"><button type="button" class="r-cover"><img src="${A}fingerprint.webp" alt=""><strong>Цілком таємно</strong><span>Натисни й тримай</span></button><div class="r-secret">${content}</div></div>`;
   function bindCovers(root, hold) {
@@ -154,7 +157,7 @@ const RP = (() => {
 
   const pausedLabel = paused => paused ? '<span class="r-paused-label">Пауза</span>' : '';
   function hud(left, right = '', { rec = false, tools = true, paused = false } = {}) {
-    return `<div class="r-hud"><span class="r-hud-title">${rec ? '<span class="r-rec"></span>' : ''}<b>${left}</b></span><span class="r-tools">${clock()}${tools ? '<button class="r-tool" data-rp="dossier">Досьє</button>' : ''}</span><span class="r-hud-detail">${right}${pausedLabel(paused)}</span>${chatButton()}${roomMenu()}</div>`;
+    return `<div class="r-hud"><span class="r-hud-title">${rec ? '<span class="r-rec"></span>' : ''}<b>${left}</b></span><span class="r-tools">${clock()}${tools ? '<button class="r-tool" data-rp="dossier">Досьє</button>' : ''}</span><span class="r-hud-detail">${right}${pausedLabel(paused)}</span>${chatButton()}</div>`;
   }
   function timerControls(s, attr, dock = false) {
     if (!s.amHost) return '';
@@ -187,7 +190,9 @@ const RP = (() => {
       <div class="r-in r-prose">${rich(m.rp.text)}${pt ? `<div class="r-remind">Спільники: <b>${esc(pt)}</b></div>` : ''}<div class="r-remind" style="margin-right:74px">${m.isSpy ? TXT.dosKiller : s && many(s) ? TXT.dosTownN : TXT.dosTown}</div></div></div>`;
   }
 
-  function phone(s, m) {
+  // екран гри на телефоні: сторінка фази + посилання внизу
+  const phone = (s, m) => phoneBody(s, m) + pageLinks(s);
+  function phoneBody(s, m) {
     const rp = s.rp, cur = s.order ? s.order[s.idx] : null, n = s.players.length;
     const caseL = `Справа «${esc(rp.title)}»`;
     switch (s.phase) {
@@ -210,6 +215,7 @@ const RP = (() => {
         const head = hud(`Імена · ${Math.min(s.idx + 1, s.order.length)} / ${s.order.length}`, '');
         if (cur === m.id) return `${head}${ransom('Імена', 34, 'margin-top:8px')}
           ${paper('tack', `<div class="r-narr">Ти — <b>${esc(m.rp.role)}</b>. Як звати твого персонажа?</div>`, { r: -1, st: 'margin-top:10px' })}
+          <div class="r-hint r-name-tip">${m.isSpy ? `Ти убивця. Подивись, як назвалися інші, і вигадай ім'я, що пасує до теми «${esc(s.theme)}».` : 'Натякни, що знаєш місце, але так, щоб убивця не здогадався.'}</div>
           <input class="r-input" id="txt" maxlength="40" placeholder="${esc(egName('name'))}" autocomplete="off">
           ${btn('Готово', 'id="send"')}${nameQueue(s, m)}${foot('')}`;
         return `${head}${ransom('Імена', 30, 'margin-top:8px')}${nameQueue(s, m)}${foot(hostSkip(s, 'Наступний хід →'))}`;
@@ -315,7 +321,7 @@ const RP = (() => {
   }
 
   // ---------- великий екран ----------
-  const tvHomeLink = '<a class="r-ticket r-tv-home-link" href="/">← На головну</a>';
+  const tvHomeLink = '<a class="r-ticket r-tv-home-link" href="/"><span class="r-arr" aria-hidden="true">←</span>На головну</a>';
   const tvPage = (header, body, actions = '') => `<div class="r-tv-page">${header}<div class="r-tv-scroll" tabindex="0">${body}</div>${actions ? `<div class="r-tv-footer">${actions}</div>` : ''}</div>`;
   const discussText = 'Коротко, всі разом: кого ви підозрюєте і чому? Потім — арешт.';
   const discussPrompt = () => paper('kraft', `<div class="r-narr">«${discussText}»</div>`, { label: 'ведучий' });
@@ -557,24 +563,76 @@ const RP = (() => {
   }
 
   // ---------- лобі: перемикач режимів ----------
-  // стартовий екран рольового режиму (макет «1 · Меню»): ті самі id полів, що й у класичному
+  // стартовий екран рольового режиму (макет «5 · Обкладинка» + кнопка й поле коду «Ж · крейда на асфальті»): ті самі id полів, що й у класичному
+  const RULES = [
+    ['fingerprint', 'Хто що знає', 'Мирні знають тему й місце, убивця — лише тему. 4–6 гравців — один убивця, 7–8 — двоє, 9–12 — троє.'],
+    ['stamp', 'Посвідчення', 'Кожен отримує роль і таємне досьє. Тримай телефон так, щоб ніхто не бачив.'],
+    ['magnifier-hand', 'Сцени', 'Ведучий кличе на розповідь. Говори так, щоб свої впізнали місце, а убивця — ні.'],
+    ['handprint', 'Арешт', 'Обговорення й голосування. Після арешту убивця може назвати місце: вгадав — перемога, помилився — програш. Далі додатковий раунд і фінал «як було задумано».'],
+  ];
+  const FLOW = 'Зачин → посвідчення → імена → сцени → обговорення → голосування → шанс убивці → додатковий раунд → «як було задумано»';
+  const rulesCards = (head = true) => `<section class="r-rules" aria-label="Правила справи">
+      ${head ? '<div class="r-rules-kicker">Правила справи</div><h2 class="r-rules-title">Як грати</h2>' : ''}
+      <ol class="r-rules-list">${RULES.map(([ic, t, x], i) => `<li class="r-rule"><img class="r-rule-ic-${ic}" src="${A}${ic}.webp" alt=""><div><b>${i + 1} · ${t}</b><p>${x}</p></div></li>`).join('')}</ol>
+      <p class="r-rules-flow">${FLOW}</p>
+    </section>`;
+  const rulesText = () => RULES.map(([, t, x], i) => `<p><b>${i + 1} · ${t}.</b> ${x}</p>`).join('') + `<p><b>Хід партії:</b> ${FLOW}.</p>`;
+  const homeDetectives = () => `<div class="r-dets" aria-hidden="true"><img class="r-dets-lens" src="${A}magnifier-hand.webp" alt=""><img class="r-dets-a" src="${A}det-hamster.webp" alt=""><img class="r-dets-b" src="${A}det-doodle.webp" alt=""></div>`;
+  const homeHook = () => `<p class="r-hook">Серед вас убивця.<br>Він знає тему, але не пам'ятає місця.</p>`;
+  const homeMsg = msg => msg ? `<div class="r-center r-home-msg">${dymo(msg, '', '--r:-1deg')}</div>` : '';
+  // кнопка «крейда на асфальті»: контур тіла, сліди черевиків, напис крейдою (рядки через \n)
+  const chalkBtn = (label, attrs = '') => `<button class="r-chalk" ${attrs}><img class="r-chalk-body" src="${A}chalk.webp" alt=""><img class="r-chalk-boots" src="${A}boots-chalk.webp" alt=""><span>${esc(label).replace(/\n/g, '<br>')}</span></button>`;
+  const codeRow = (button, label) => `<div class="r-chalkrow"><label class="r-chalk-field"><span>Код</span><input type="text" id="codeIn" maxlength="4" placeholder="_ _ _ _" autocomplete="off" autocapitalize="characters" aria-label="Код кімнати"></label><button class="r-chalk-go" id="${button}">${label}</button></div>`;
+  const nameField = name => `<input type="text" id="nameIn" class="r-hname" maxlength="16" placeholder="${esc(egName('player'))}" aria-label="Твоє ім'я" value="${esc(name)}" autocomplete="off">`;
+  const tvLink = '<a class="r-tvlink" href="/screen">Є ноутбук чи ТВ? Великий екран →</a>';
   function home(name, msg) {
     return `${homeTabs('roleplay')}
-      ${ransom('ШПИГУН', 52, 'margin-top:6px')}
-      <div class="r-center" style="margin-top:-6px">${dymo('рольова справа', 'blk', '--r:1.5deg')}</div>
-      ${paper('tack', `<div class="r-typed">${dropcap("Серед вас убивця. Він знає тему, але не пам'ятає місця.")}</div>
-        <div class="r-remind" style="border:0;padding:0">Ви знаєте місце: розкажіть свою історію так, щоб свої зрозуміли, а він ні.</div>
-        <p class="r-small">Для компанії 4–12 людей. Кожен отримує роль і досьє, ведучий читає сцени. Від 7 гравців убивць двоє, від 9 — троє.</p>`, { r: -1.5 })}
-      ${msg ? `<div class="r-center">${dymo(msg, '', '--r:-1deg')}</div>` : ''}
-      <div class="r-grow r-homeart"><img class="r-abs r-sticker" src="${A}det-hamster.webp" alt="" style="left:-6px;bottom:-6px;width:172px;transform:rotate(-7deg);z-index:2"><img class="r-abs r-sticker" src="${A}det-doodle.webp" alt="" style="right:-8px;bottom:-2px;width:190px;transform:rotate(6deg);z-index:3"></div>
+      <div class="r-hcover">
+        ${ransom('ШПИГУН', 46)}
+        <div class="r-center r-hcover-plate">${dymo('рольова справа', '', '--r:-1deg')}</div>
+        ${homeDetectives()}
+        ${homeHook()}
+      </div>
+      ${homeMsg(msg)}
       <div class="r-foot nonote r-homeform">
-        <label class="r-field"><span>Твоє ім'я</span><input type="text" id="nameIn" class="r-input" maxlength="16" placeholder="${esc(egName('player'))}" value="${esc(name)}" autocomplete="off"></label>
-        ${btn('Відкрити справу', 'id="createBtn"')}
-        <div class="r-or">або увійди за кодом</div>
-        <div class="r-joinrow"><input type="text" class="r-input r-code" id="codeIn" maxlength="4" placeholder="КОД" autocomplete="off" autocapitalize="characters" aria-label="Код кімнати"><button class="r-join" id="joinBtn">Увійти</button></div>
-        <section class="myrooms r-myrooms" id="myrooms" hidden></section>
-        <a class="r-link" href="/screen">Є ноутбук чи ТВ? Великий екран →</a>
+        ${nameField(name)}
+        ${chalkBtn('Відкрити\nсправу', 'id="createBtn"')}
+        ${codeRow('joinBtn', 'Увійти')}
+        ${tvLink}
+      </div>
+      <section class="myrooms r-myrooms" id="myrooms" hidden></section>
+      ${rulesCards()}`;
+  }
+  // вхід за посиланням у рольову кімнату: бланк справи з кодом, ім'я крейдою і кнопка «Увійти»
+  function join(code, name, msg) {
+    return `${ransom('ШПИГУН', 46, 'margin-top:4px')}
+      <div class="r-center" style="margin-top:-6px">${dymo('виклик у справу', 'blk', '--r:1.5deg')}</div>
+      ${paper('kraft', `<div class="r-join-card"><span class="r-join-label">Код справи</span>${ransom(code, 50)}
+        <img class="r-join-print" src="${A}fingerprint.webp" alt=""></div>`, { r: -1.2 })}
+      ${homeMsg(msg)}
+      <div class="r-foot nonote r-homeform r-joinform">
+        ${nameField(name)}
+        ${chalkBtn('Увійти', 'id="joinBtn"')}
+        <button class="r-link" id="otherBtn">Інша кімната</button>
       </div>`;
+  }
+  // стартовий екран великого екрана в рольовому режимі: та сама обкладинка, у дві колонки
+  function tvHome(msg) {
+    return tvPage(`<div class="r-tv-head">${homeTabs('roleplay')}${tvHomeLink}</div>`, `<div class="r-tv-home">
+      <div class="r-tv-home-case r-hcover">${ransom('ШПИГУН', 58)}
+        <div class="r-center r-hcover-plate">${dymo('рольова справа', '', '--r:-1deg')}</div>
+        ${homeDetectives()}
+        ${homeHook()}
+      </div>
+      <div class="r-tv-home-form">
+        ${ransom('Великий екран', 34)}
+        <p class="r-hint r-center">Тут уся компанія бачить справу: QR для входу, сцени, підозрюваних і розв'язку. Грають усі з телефонів.</p>
+        ${homeMsg(msg)}
+        ${chalkBtn('Нова справа —\nведучий цей екран', 'id="newBtn"')}
+        ${codeRow('showBtn', 'Показати')}
+        ${rulesCards(false)}
+      </div>
+    </div>`);
   }
   function startOk(s) { return s.settings.mode !== 'roleplay' || (s.players.filter(p => p.online).length >= (s.rpRange || [4])[0] && s.players.length <= (s.rpRange || [0, 12])[1]); }
   // лобі рольового режиму: код справи, QR, підозрювані на стіні, кнопка ведучого
@@ -598,11 +656,8 @@ const RP = (() => {
       <summary><span>Темп</span><small class="r-pace-current">${pace[1]}</small></summary>
       <div class="r-pace">${paces.map(([value, label]) => `<button class="r-ticket" aria-pressed="${pace[0] === value}" ${s.amHost ? `data-pace="${value}"` : 'disabled'}>${label}</button>`).join('')}</div>
     </details>
-    <details class="r-record r-lobby-setting"><summary>Правила гри</summary>
-      <p>Мирні знають тему й локацію, а «злочинець» (шпигун) знає лише тему.</p>
-      <p>Режим для 4–12 гравців. Кожен сценарій написаний під точну кількість гравців.</p>
-      <p>Убивць стільки ж, скільки шпигунів у класиці: на 4–6 гравців один, на 7–8 двоє, на 9–12 троє.</p>
-      <p><b>Хід партії:</b> зачин → посвідчення й досьє → імена → сцени сценарію (гравців кличуть на розповідь) → обговорення → голосування → шанс убивць назвати локацію → додатковий раунд → наступне голосування → «як було задумано».</p>
+    <details class="r-record r-lobby-setting r-lobby-rules"><summary>Правила гри</summary>
+      ${rulesText()}
     </details>`;
   }
   function lobbyColumns(s, m) {
@@ -630,6 +685,8 @@ const RP = (() => {
   }
   function updateLobby(root, s, m) {
     const wall = root.querySelector('.r-lobby-wall');
+    const hostName = root.querySelector('[data-r-evid-host]'), host = s.players.find(p => p.id === s.hostId);
+    if (hostName && host && hostName.textContent !== host.name) hostName.textContent = host.name;
     const key = JSON.stringify(s.players.map(p => [p.id, p.name, p.online]));
     let rebind = false;
     if (key !== wall.dataset.rosterKey) {
@@ -691,37 +748,41 @@ const RP = (() => {
     const online = s.players.filter(p => p.online).length;
     return s.amHost ? btn(`Відкрити справу · ${online}`, `${attr}="start" data-lobby-eligible="${startOk(s)}" ${startOk(s) ? '' : 'disabled'}`) : '';
   }
-  function lobbyInvite(link, actions = '') {
+  // «Код справи»: чорний зім'ятий папір, код крейдою; QR у пакеті для речових доказів
+  const inviteActions = '<div class="r-lrow r-evid-btns"><button class="r-chalk-go" id="shareBtn">Поділитися</button><button class="r-chalk-go" id="copyBtn">Скопіювати</button></div>';
+  function lobbyInvite(s, link, actions = inviteActions) {
     const qr = qrSvg(link, { margin: 24, title: 'QR для входу в кімнату' });
-    return `<section class="r-lobby-qr" aria-label="Запрошення">${paper('tack', `<div class="r-invite-layout">
-      <div class="r-lqr">${qr}</div>
-      <div class="r-invite-copy">
-        <p class="r-invite-caption"><strong>Скануйте, щоб увійти</strong><span>Або введіть код справи в грі.</span></p>
-        ${actions}
+    const host = s.hostId && s.players.find(p => p.id === s.hostId);
+    return `<section class="r-lobby-qr r-evid" aria-label="Запрошення">
+      <div class="r-evid-head">Код справи</div>
+      <div class="r-evid-code" role="heading" aria-label="Код справи ${esc(s.code)}">${esc(s.code)}</div>
+      <div class="r-evid-body">
+        <div class="r-evid-bag"><i class="r-evid-zip" aria-hidden="true"></i>
+          <div class="r-evid-tag" aria-hidden="true"><b>Речовий доказ</b><span>Справа №<i>${esc(s.code)}</i></span>${host ? `<span>Ведучий:<i data-r-evid-host>${esc(host.name)}</i></span>` : ''}</div>
+          <div class="r-evid-note"><div class="r-lqr">${qr}</div></div>
+        </div>
+        <div class="r-evid-copy">
+          <p class="r-evid-cap"><strong>Скануйте, щоб увійти</strong><span>Або введіть код справи в грі.</span></p>
+          ${actions}
+        </div>
       </div>
-    </div>`)}</section>`;
+    </section>`;
   }
   function lobby(s, m, link) {
-    const actions = '<div class="r-lrow"><button class="r-ticket" id="shareBtn">Поділитися</button><button class="r-ticket" id="copyBtn">Скопіювати</button></div>';
-    const links = `<a class="r-ticket" href="/screen?r=${encodeURIComponent(s.code)}">Великий екран →</a><button class="r-ticket" id="homeBtn">Мої кімнати</button>`;
-    return `<div class="r-lobby-header">${rpTabs(s)}${chatButton()}${roomMenu(links)}</div>
+    return `<div class="r-lobby-header">${rpTabs(s)}${chatButton()}</div>
       ${notice(s)}
-      <div class="r-center r-case-label">${dymo('код справи', 'blk', '--r:-1.5deg')}</div>
-      <div class="r-lobby-code">${ransom(s.code, 54, 'margin-top:-2px')}</div>
-      ${lobbyInvite(link, actions)}
+      ${lobbyInvite(s, link)}
       ${lobbyRoster(s, m)}
+      <div class="r-lobby-start">${lobbyStart(s, 'data-rp') || `<div class="r-hint r-center">Чекаємо, поки <b data-r-lobby-waiting>${esc(Pl(s, s.hostId).name)}</b> відкриє справу.</div>`}</div>
       ${lobbySettings(s)}
-      ${foot(`${records(s, true)}
-        <div class="r-lobby-start">${lobbyStart(s, 'data-rp') || `<div class="r-hint r-center">Чекаємо, поки <b data-r-lobby-waiting>${esc(Pl(s, s.hostId).name)}</b> відкриє справу.</div>`}</div>`)}`;
+      ${foot(records(s, true))}
+      ${pageLinks(s, true)}`;
   }
   function tvLobby(s, link, extra = '') {
-    return tvPage(rpTabs(s), `${notice(s)}<div class="r-tv-columns r-tv-lobby">
-      <div class="r-tv-lobby-invite"><div class="r-center">${dymo('код справи', 'blk')}</div><div class="r-lobby-code">${ransom(s.code, 54)}</div>
-        ${lobbyInvite(link, extra)}
-        ${lobbySettings(s)}
-      </div>
-      <div>${ransom('Збір підозрюваних', 42)}${lobbyRoster(s)}${records(s, true)}</div>
-      </div>`, soundLinks() + tvHomeLink + lobbyStart(s, 'data-host'));
+    return tvPage(`<div class="r-tv-head">${rpTabs(s)}${tvHomeLink}</div>`, `${notice(s)}<div class="r-tv-columns r-tv-lobby">
+      <div class="r-tv-lobby-invite">${lobbyInvite(s, link, extra || inviteActions)}</div>
+      <div>${ransom('Збір підозрюваних', 42)}${lobbyRoster(s)}<div class="r-tv-lobby-more">${lobbySettings(s)}${records(s, true)}</div></div>
+      </div>`, soundLinks() + lobbyStart(s, 'data-host'));
   }
   // перемикач режимів на стартовому екрані (і в газеті, і в справі)
   function homeTabs(mode) {
@@ -750,6 +811,6 @@ const RP = (() => {
     setTimeout(() => layer.remove(), 4500);
   }
 
-  return { phone, tv, mount, note, showDossier, bindCovers, runAction, runTurnAction, bindTvActions, bindSound, lobbyTabs, home, homeTabs, lobby, tvLobby, updateLobby, tvConfetti,
+  return { phone, tv, mount, note, showDossier, bindCovers, runAction, runTurnAction, bindTvActions, bindSound, lobbyTabs, home, join, tvHome, homeTabs, lobby, tvLobby, updateLobby, tvConfetti,
     stepOf: s => step.game === s.game && step.dossier, nextStep: s => { step = { game: s.game, dossier: true }; }, startOk };
 })();

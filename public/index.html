@@ -19,7 +19,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Ruslan+Display&family=Oswald:wght@500;700&family=Playfair+Display:ital,wght@0,900;1,700&family=PT+Serif:ital,wght@0,400;0,700;1,400&family=PT+Mono&display=swap">
 <link rel="stylesheet" href="/style.css">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lora:ital,wght@0,500;0,600;1,500;1,600&family=Cousine:wght@400;700&family=Cormorant+Garamond:ital,wght@1,600;1,700&family=Caveat:wght@500;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lora:ital,wght@0,500;0,600;1,500;1,600&family=Cousine:wght@400;700&family=Cormorant+Garamond:ital,wght@1,600;1,700&family=Caveat:wght@500;700&family=Pangolin&display=swap">
 <link rel="stylesheet" href="/rp.css">
 </head>
 <body>
@@ -122,6 +122,25 @@ function leave() {
   history.replaceState(null, '', '/');
   home();
 }
+// ведучий-гравець тисне «Великий екран →» у лобі: цей пристрій стає екраном-ведучим, а гравця прибираємо зі списку
+let toScreenBusy = false;
+document.addEventListener('click', async e => {
+  const a = e.target.closest('a[href^="/screen?r="]');
+  if (!a || e.defaultPrevented || !SES || !st || st.phase !== 'lobby' || !me() || st.hostId !== me().id) return;
+  e.preventDefault();
+  if (toScreenBusy) return;
+  toScreenBusy = true;
+  const code = SES.room;
+  if (live) live.stop(); live = null;   // інакше оновлення «гравця вже немає» перехопить екран раніше
+  try {
+    const r = await api('toScreen');
+    if (!r.key) { if (SES) enter(); return; }
+    store.set('spy_screen', { room: code, key: r.key });
+    forgetRoom(code);
+    store.set('spy_session', null); SES = null; st = null;
+    location.href = '/screen?r=' + encodeURIComponent(code);
+  } finally { toScreenBusy = false; }
+});
 function chrome(inRoom) {
   $('#top').hidden = !inRoom;
   if (!inRoom) {
@@ -159,7 +178,7 @@ function home(msg) {
   document.body.classList.toggle('rp', rpHome);
   if (rpHome) { $('#main').innerHTML = `<div class="rpv r-home">${RP.home(saved, msg)}</div>`; RP.mount($('#main')); }
   else $('#main').innerHTML = `<div class="screen-in home">${RP.homeTabs('classic')}
-    <div class="front-mast"><span class="fm-strip"><span>Заснована 2024</span><span>☞ Вечірній випуск ☜</span><span>Погода: туман</span></span>
+    <div class="front-mast">
       <span class="fm-title">Вечірній</span>${ransom('ШПИГУН', 44, 'big')}<span class="fm-rule">❧ Ціна — одна підозра ❧</span></div>
     <h1 class="headline">Серед вас — шпигун<small>Він знає лише тему, а ви — ще й місце. Вичисліть його, поки він не здогадався.</small></h1>
     <p class="muted center" style="max-width:600px;margin:0 auto 14px">Безкоштовна гра для компанії 3–12 людей прямо в браузері, без встановлення: один телефон веде партію, решта — пульти гравців. Імена по колу, допит, п'ять рубрик на вибір — від малювання до газети, голосування і шанс для шпигуна вгадати місце. 560 локацій у 80 темах, усе налаштовується.</p>
@@ -234,10 +253,18 @@ async function doJoin(code, n) {
     controls.forEach(b => { b.disabled = false; });
   }
 }
-function joinScreen(code, msg) {
+let joinSeq = 0;
+async function joinScreen(code, msg) {
   chrome(false); lastKey = 'join';
+  const seq = ++joinSeq;
+  // режим кімнати визначає вигляд входу: рольова справа чи газета
+  const ex = await fetch(`${API}/exists?room=${encodeURIComponent(code)}`, { cache: 'no-store' }).then(r => r.json()).catch(() => null);
+  if (seq !== joinSeq || lastKey !== 'join') return;
+  const rp = !!ex && ex.mode === 'roleplay';
+  document.body.classList.toggle('rp', rp);
   const saved = store.get('spy_name') || '';
-  $('#main').innerHTML = `<div class="screen-in home">
+  if (rp) { $('#main').innerHTML = `<div class="rpv r-home r-join-screen">${RP.join(code, saved, msg)}</div>`; RP.mount($('#main')); }
+  else $('#main').innerHTML = `<div class="screen-in home">
     <div class="front-mast"><span class="fm-strip"><span>Термінова депеша</span><span>Вихід ${esc(code)}</span></span>
       <span class="fm-title">Вечірній</span>${ransom('ШПИГУН', 44, 'big')}<span class="fm-rule">❧ Тебе запросили ❧</span></div>
     <section class="classified">
@@ -806,10 +833,8 @@ function renderRp() {
     const typed = keepFocus ? $('#txt').value : null;
     lastKey = key;
     const phaseKey = s.game + s.phase + (s.stage || '') + (s.rp.scene ? s.rp.scene.i : '');
-    const menuOpen = phaseKey === lastPhase && $('.r-room-menu')?.open;
     if (phaseKey !== lastPhase) { if (lastPhase) s.phase === 'end' ? Sound.press() : s.phase === 'voteResult' ? Sound.reveal() : Sound.paper(); lastPhase = phaseKey; window.scrollTo(0, 0); }
     $('#main').innerHTML = `<div class="rpv r-game">${RP.phone(s, m)}</div>`;
-    if (menuOpen) $('.r-room-menu').open = true;
     bindRp();
     RP.bindCovers($('#main'), holdToReveal);
     RP.mount($('#main'));
@@ -838,9 +863,7 @@ function renderRpLobby() {
   }
   lastKey = key; lastPhase = '';
   const entering = !$('#main > .r-lobby');
-  const menuOpen = !entering && $('.r-room-menu')?.open;
   $('#main').innerHTML = `<div class="rpv r-lobby${entering ? ' r-enter' : ''}">${RP.lobby(s, m, shareLink())}</div>`;
-  if (menuOpen) $('.r-room-menu').open = true;
   bind();
   $('#main').querySelectorAll('[data-rp="start"]').forEach(b => b.onclick = () => RP.runAction(b, api, 'start'));
   bindRpChat($('#main'));
@@ -902,14 +925,16 @@ function bind() {
   if (st.phase === 'roles') bindClassicDossier(main.querySelector('.dossier'));
   if ($('#leaveBtn')) $('#leaveBtn').onclick = leave;
   if ($('#homeBtn')) $('#homeBtn').onclick = goHome;
-  if ($('#copyBtn')) $('#copyBtn').onclick = () => {
+  const copyLink = (done = 'Посилання скопійовано') => {
     const link = shareLink();
-    (navigator.clipboard ? navigator.clipboard.writeText(link) : Promise.reject()).then(() => toast('Посилання скопійовано')).catch(() => prompt('Скопіюй посилання:', link));
+    (navigator.clipboard ? navigator.clipboard.writeText(link) : Promise.reject()).then(() => toast(done)).catch(() => prompt('Скопіюй посилання:', link));
   };
+  if ($('#copyBtn')) $('#copyBtn').onclick = () => copyLink();
   if ($('#shareBtn')) $('#shareBtn').onclick = () => {
-    const link = shareLink();
-    if (navigator.share) navigator.share({ title: 'Шпигун', text: `Заходь у гру «Шпигун», код кімнати ${st.code}`, url: link }).catch(() => {});
-    else $('#copyBtn').click();
+    if (!navigator.share) return copyLink();
+    // скасування користувачем (AbortError) — тиша; інша відмова (NotAllowedError тощо) — копіюємо з поясненням, як на великому екрані
+    navigator.share({ title: 'Шпигун', text: `Заходь у гру «Шпигун», код кімнати ${st.code}`, url: shareLink() })
+      .catch(e => { if (!e || e.name !== 'AbortError') copyLink('Поділитися не вийшло — посилання скопійовано'); });
   };
   if (st.phase === 'drawing' && $('#cv')) { canvasApi = setupCanvas(); $('#send').onclick = sendDrawing; return; }
   if (st.phase === 'scene' && $('#sc')) { sceneApi = setupScene(); $('#send').onclick = sendScene; return; }

@@ -600,6 +600,15 @@ function createRoom(code) {
           if (room.hostId === id) room.hostId = players[0] ? players[0].id : null;
         } else leaveMidGame(p);
         return {};
+      // ведучий-гравець переходить на великий екран того ж пристрою: виходить зі списку,
+      // ведучим лишається лише екран з ключем (hostId не передається іншому гравцю)
+      case 'toScreen':
+        if (!p || id !== room.hostId) return { error: 'Це може лише ведучий' };
+        if (S.phase !== 'lobby') return { error: 'Перейти на великий екран можна лише в лобі' };
+        players = players.filter(x => x.id !== id);
+        room.hostId = null; room.hostOffSince = 0;
+        if (seen.has(id)) { setSeen('screen', [...seen.get(id)]); seen.delete(id); }
+        return { key: room.hostKey };
       case 'ready':
         if (S.phase === 'roles' && p) { S.sub[id] = true; if (players.every(x => x.left || S.sub[x.id])) toNames(); }
         return {};
@@ -1022,7 +1031,8 @@ const server = http.createServer((req, res) => {
   if (req.method === 'GET' && u.pathname === '/exists') {
     const room = getRoom(q('room'));
     const player = !!room && !!room.tokenId(q('t'));
-    return json(res, { ok: !!room, host: !!room && room.hostKey === q('key'), player, ...(player ? room.brief() : {}) });
+    // mode — лише режим кімнати, щоб вхід за посиланням мав правильний вигляд; більше нічого без токена
+    return json(res, { ok: !!room, host: !!room && room.hostKey === q('key'), player, ...(room ? { mode: room.settings.mode === 'roleplay' ? 'roleplay' : 'classic' } : {}), ...(player ? room.brief() : {}) });
   }
 
   if (req.method === 'POST' && u.pathname === '/api') {

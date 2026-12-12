@@ -25,9 +25,13 @@ const assert = (c, m) => { if (!c) { console.log('FAIL:', m); process.exitCode =
   sse('room=' + ROOM + '&key=' + KEY, v => hostV = v);
   const ids = [];
   for (const n of ['Іван', 'Оля', 'Петро']) { const r = await post({ action: 'join', name: n }); ids.push(r.id); TOK[r.id] = r.token; sse('room=' + ROOM + '&t=' + r.token, v => views[r.id] = v); }
+  assert((await fetch(`${BASE}/exists?room=${ROOM}`).then(r => r.json())).mode === 'classic', '/exists: нова кімната — класика');
   await post({ action: 'settings', settings: { mode: 'roleplay' } });
   await wait(200);
   assert(hostV.settings.mode === 'roleplay', 'режим перемкнувся на рольовий');
+  { const ex = await fetch(`${BASE}/exists?room=${ROOM}`).then(r => r.json());
+    assert(ex.mode === 'roleplay' && JSON.stringify(Object.keys(ex).sort()) === JSON.stringify(['host', 'mode', 'ok', 'player']) && !ex.host && !ex.player,
+      '/exists без токена віддає лише режим кімнати'); }
   assert(/для 4–12 гравців/.test((await post({ action: 'start' })).error || ''), 'на 3 гравців рольовий не стартує');
   for (const n of ['Марта', 'Богдан', 'Ліна']) { const r = await post({ action: 'join', name: n }); ids.push(r.id); TOK[r.id] = r.token; sse('room=' + ROOM + '&t=' + r.token, v => views[r.id] = v); }
   await wait(300);

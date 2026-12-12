@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Ruslan+Display&family=Oswald:wght@500;700&family=Playfair+Display:ital,wght@0,900;1,700&family=PT+Serif:ital,wght@0,400;0,700;1,400&family=PT+Mono&display=swap">
 <link rel="stylesheet" href="/style.css">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lora:ital,wght@0,500;0,600;1,500;1,600&family=Cousine:wght@400;700&family=Cormorant+Garamond:ital,wght@1,600;1,700&family=Caveat:wght@500;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lora:ital,wght@0,500;0,600;1,500;1,600&family=Cousine:wght@400;700&family=Cormorant+Garamond:ital,wght@1,600;1,700&family=Caveat:wght@500;700&family=Pangolin&display=swap">
 <link rel="stylesheet" href="/rp.css">
 </head>
 <body class="tv">
@@ -20,7 +20,7 @@
   </div>
   <div class="strip"><span id="stripL">Вечірній випуск</span><span id="themeChip">❧ Великий екран ❧</span><a class="linkbtn tv-home-link" href="/">← На головну</a></div>
 </header>
-<a class="r-ticket r-tv-home-link r-tv-compact-home" id="compactHome" href="/">← На головну</a>
+<a class="r-ticket r-tv-home-link r-tv-compact-home" id="compactHome" href="/"><span class="r-arr" aria-hidden="true">←</span>На головну</a>
 <main class="wrap" id="main"></main>
 <footer class="tv-foot" id="foot" hidden></footer>
 <script src="/qrcode.js"></script>
@@ -34,7 +34,7 @@ $('#ringSlot').innerHTML = Timer.html();
 const urlRoom = normalizeRoomCode(new URLSearchParams(location.search).get('r'));
 let lastPhaseKey = '', lastFootKey = '';
 let ROOM = '', KEY = '', st = null, live = null, lastKey = '', urlIdx = 0;
-let newRoomMode = 'classic';
+let newRoomMode = store.get('spy_home_mode') === 'roleplay' ? 'roleplay' : 'classic';
 let leavingScreen = false;
 const P = id => R.P(st, id);
 const act = (action, extra = {}) => postApi({ action, room: ROOM, key: KEY, ...extra }).then(r => { if (r.error) toast(r.error); if (live) live.refresh(); return r; });
@@ -54,8 +54,10 @@ document.addEventListener('click', e => {
 
 function landing(msg) {
   $('#foot').hidden = true; lastKey = 'landing';
-  document.body.classList.remove('rp');
-  $('#main').innerHTML = `<div class="screen-in home tv-home">
+  const rp = newRoomMode === 'roleplay';
+  document.body.classList.toggle('rp', rp);
+  if (rp) { $('#main').innerHTML = `<div class="rpv tv r-tv-home-view">${RP.tvHome(msg)}</div>`; fitTv(); RP.mount($('#main')); }
+  else $('#main').innerHTML = `<div class="screen-in home tv-home">
     <h1 class="headline">${ransom('Великий екран', 54)}<small>Тут буде видно все разом: QR для входу, хто кого питає, малюнки, предмети й результати. Грають усі з телефонів.</small></h1>
     ${msg ? `<div class="banner">${esc(msg)}</div>` : ''}
     <section class="classified">
@@ -68,13 +70,12 @@ function landing(msg) {
         <button class="btn" id="showBtn">Показати</button>
       </div>
     </section></div>`;
-  const modes = [...$('#main').querySelectorAll('[data-home]')];
-  modes.forEach(button => button.onclick = () => {
+  $('#main').querySelectorAll('[data-home]').forEach(button => button.onclick = () => {
+    if (newRoomMode === button.dataset.home) return;
     newRoomMode = button.dataset.home;
-    modes.forEach(tab => {
-      tab.classList.toggle('on', tab === button);
-      tab.setAttribute('aria-selected', String(tab === button));
-    });
+    store.set('spy_home_mode', newRoomMode);
+    Sound.paper && Sound.paper();
+    landing(msg);
   });
   $('#newBtn').onclick = createRoom;
   const codeIn = $('#codeIn');
@@ -234,7 +235,8 @@ function renderRpLobby() {
     return;
   }
   lastKey = key; lastPhaseKey = '';
-  const extra = isLocalHost && (s.lanUrls || []).length > 1 ? '<button class="r-link r-invite-alternate" id="nextUrl">Телефони не відкривають? Інша адреса</button>' : '';
+  const extra = '<div class="r-lrow r-evid-btns"><button class="r-chalk-go" id="shareBtn">Поділитися</button><button class="r-chalk-go" id="copyBtn">Скопіювати</button></div>' +
+    (isLocalHost && (s.lanUrls || []).length > 1 ? '<button class="r-link r-invite-alternate" id="nextUrl">Телефони не відкривають? Інша адреса</button>' : '');
   const entering = !root.querySelector('.r-tv-lobby-view');
   root.innerHTML = `<div class="rpv tv r-tv-lobby-view${entering ? ' r-enter' : ''}">${RP.tvLobby(s, link, extra)}</div>`;
   fitTv();
@@ -242,7 +244,20 @@ function renderRpLobby() {
   RP.bindTvActions(root, s, act);
   RP.bindSound(root, () => render());
   if ($('#nextUrl')) $('#nextUrl').onclick = () => { urlIdx++; lastKey = ''; render(); };
+  bindInvite(link);
   RP.mount(root);
+}
+// «Поділитися / Скопіювати» на великому екрані — як на телефоні
+function bindInvite(link) {
+  const copy = (done = 'Посилання скопійовано') => (navigator.clipboard ? navigator.clipboard.writeText(link) : Promise.reject())
+    .then(() => toast(done)).catch(() => prompt('Скопіюй посилання:', link));
+  if ($('#copyBtn')) $('#copyBtn').onclick = () => copy();
+  if ($('#shareBtn')) $('#shareBtn').onclick = () => {
+    if (!navigator.share) return copy();
+    // скасування користувачем (AbortError) — тиша; інша відмова (NotAllowedError тощо) — копіюємо з поясненням
+    navigator.share({ title: 'Шпигун', text: `Заходь у гру «Шпигун», код кімнати ${st.code}`, url: link })
+      .catch(e => { if (!e || e.name !== 'AbortError') copy('Поділитися не вийшло — посилання скопійовано'); });
+  };
 }
 function bindRpLobbyControls(root, s) {
   R.bindSettings(root, s, act);
