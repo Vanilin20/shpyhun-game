@@ -57,19 +57,19 @@ function landing(msg) {
   const rp = newRoomMode === 'roleplay';
   document.body.classList.toggle('rp', rp);
   if (rp) { $('#main').innerHTML = `<div class="rpv tv r-tv-home-view">${RP.tvHome(msg)}</div>`; fitTv(); RP.mount($('#main')); }
-  else $('#main').innerHTML = `<div class="screen-in home tv-home">
-    <h1 class="headline">${ransom('Великий екран', 54)}<small>Тут буде видно все разом: QR для входу, хто кого питає, малюнки, предмети й результати. Грають усі з телефонів.</small></h1>
-    ${msg ? `<div class="banner">${esc(msg)}</div>` : ''}
-    <section class="classified">
-      <span class="cl-top">Оголошення</span>
-      ${RP.homeTabs(newRoomMode)}
-      <button class="btn primary wide" id="newBtn"><span class="star">★</span>Нова кімната — ведучий цей екран<span class="star">★</span></button>
-      <div class="divider">або покажи кімнату з телефона</div>
-      <div class="joinrow">
-        <input type="text" class="code-in" id="codeIn" maxlength="4" placeholder="КОД" autocomplete="off" aria-label="Код кімнати">
-        <button class="btn" id="showBtn">Показати</button>
+  else $('#main').innerHTML = shpHome(RP.homeTabs(newRoomMode), `
+    <div class="shp-entry">
+      <p class="shp-lead">Великий екран: тут буде видно все разом — QR для входу, хто кого питає, малюнки, предмети й результати. Грають усі з телефонів.</p>
+      ${msg ? `<div class="banner" role="status">${esc(msg)}</div>` : ''}
+      <button class="shp-primary" id="newBtn">Нова кімната — ведучий цей екран</button>
+      <div class="shp-join">
+        <label class="shp-label" for="codeIn">Або покажи кімнату з телефона</label>
+        <input type="text" class="shp-input shp-code" id="codeIn" maxlength="4" placeholder="КОД" autocomplete="off" spellcheck="false">
+        <button class="shp-secondary" id="showBtn">Показати</button>
       </div>
-    </section></div>`;
+    </div>
+    <div class="shp-links"><a class="shp-tv-link" href="/"><b>← На головну</b></a></div>`);
+  document.body.classList.toggle('shp-home', !rp);
   $('#main').querySelectorAll('[data-home]').forEach(button => button.onclick = () => {
     if (newRoomMode === button.dataset.home) return;
     newRoomMode = button.dataset.home;
@@ -143,7 +143,7 @@ function view() {
           <h1 class="headline left">${ransom('Збір товариства', 46)}<small>Скануйте QR або введіть код у грі. ${s.settings.mode === 'roleplay' ? `Рольова справа: від ${(s.rpRange || [4])[0]} до ${(s.rpRange || [0, 12])[1]} гравців, ${s.spies > 1 ? `серед вас <b class="acc">${s.spies === 3 ? 'троє' : 'двоє'} вбивць</b>` : 'від 7 — двоє вбивць, від 9 — троє'}.` : s.spies > 1 ? `У грі буде <b class="acc">${s.spies === 3 ? 'три' : 'два'} шпигуни</b>.` : 'Від 3 до 12 гравців, від 7 — два шпигуни, від 9 — три.'}</small></h1>
           <section class="present"><div class="sec-head"><span>Присутні · ${s.players.length} / ${s.maxPlayers}</span></div>
           <div class="plist cols">${s.players.length ? s.players.map((p, i) => `
-            <div class="prow ${p.online ? '' : 'off'}" data-lobby-player="${p.id}" style="--i:${i}">${lobbyPortrait(lobbySilhouette(p, i))}<span class="nm">${esc(p.name)}</span><span class="lead"></span>${p.id === s.hostId ? '<span class="tag">♛ редактор</span>' : ''}
+            <div class="prow ${p.online ? '' : 'off'}" data-lobby-player="${p.id}" style="--i:${i}">${lobbyPortrait(p)}<span class="nm">${esc(p.name)}</span><span class="lead"></span>${p.id === s.hostId ? '<span class="tag">♛ редактор</span>' : ''}
             ${s.amHost ? `<button class="x" data-kick="${p.id}" aria-label="Прибрати">${ICON.close}</button>` : ''}</div>`).join('') : '<p class="fine">Поки нікого… Чекаємо перших агентів.</p>'}</div></section>
           <details class="setting-group tv-settings" data-setting-group="Налаштування номера"><summary><span>Налаштування номера</span></summary>
             <div class="setting-body">${R.settings(s)}</div></details>
@@ -265,7 +265,7 @@ function bindRpLobbyControls(root, s) {
 }
 function renderRp() {
   const s = st;
-  const key = JSON.stringify(['rp', s.game, s.phase, s.stage, s.idx, s.turnId, s.paused, s.rp.scene && s.rp.scene.i, s.notice, s.guess, s.amHost,
+  const key = JSON.stringify(['rp', s.game, s.phase, s.stage, s.idx, s.turnId, s.paused, s.rp.scene && s.rp.scene.i, s.rp.scene && s.rp.scene.text, RP.chatKey(s), s.notice, s.guess, s.amHost,
     s.players.map(p => [p.id, p.char, p.alive, p.left, p.score, p.sil]), s.named, s.done, s.res, s.cands, s.rp.arrested, s.end && s.end.reason, s.history?.length]);
   if (key === lastKey) return Timer.tick();
   lastKey = key;
@@ -282,6 +282,7 @@ function renderRp() {
 }
 function render() {
   const s = st;
+  document.body.classList.remove('shp-home');   // «Червона шпальта» — лише на стартовому екрані
   const rpLobby = s.phase === 'lobby' && s.settings.mode === 'roleplay';
   const rpOn = !!(s.rp && s.phase !== 'lobby') || rpLobby;
   document.body.classList.toggle('rp', rpOn);

@@ -210,9 +210,13 @@ function createRoom(code) {
   // Старі клієнти завершують хід за idx. «Назад» завжди вимагає turnId.
   const matchesRpTurn = id => id == null || (rpSpeaking() && id === S.turnId);
   function startRpTurn() {
-    S.turnId = rid();
+    S.turnId = rid(); S.rpText = null;   // гра на відстані: розповідь поточного мовця текстом
     setTimer(S.phase === 'rpExtra' ? T('rpExtra') : rpTalkT(), rpAdvance);
   }
+  // довжину розповіді не обмежуємо; стеля лише технічна, щоб запит не був завеликим
+  const RP_TEXT_MAX = 4000;
+  // час прочитати розповідь: як у Класиці (8 с), довший текст — довше, до хвилини
+  const rpReadT = t => Math.min(60, Math.max(8, Math.ceil(t.length / 15)));
   const RP_AFTER_LOCK = 5000;   // уточнення не можна проскочити випадково: кнопка оживає за 5 с
   function rpAdvance() {
     if (S.phase === 'rpExtra') { S.idx++; return S.idx >= S.order.length ? rpDiscuss() : startRpTurn(); }
@@ -620,6 +624,15 @@ function createRoom(code) {
       case 'rpDone':
         if (rpSpeaking() && S.order[S.idx] === id && (b.idx == null || b.idx === S.idx) && matchesRpTurn(b.turnId)) rpAdvance();
         return {};
+      // рольовий на відстані: мовець пише розповідь сцени; потім пауза, щоб усі прочитали, і хід переходить далі
+      case 'rpText': {
+        const t = String(b.text || '').trim().slice(0, RP_TEXT_MAX);
+        if (!room.settings.remote || S.phase !== 'rpScene' || S.stage !== 'talk' || S.order[S.idx] !== id || !matchesRpTurn(b.turnId) || !t || S.rpText) return {};
+        S.rpText = { by: id, text: t };
+        const read = rpReadT(t);
+        if (S.paused) S.pausedLeft = read; else setTimer(read, rpAdvance);
+        return {};
+      }
       case 'rpAsked':
         if (S.phase === 'rpScene' && S.stage === 'after' && p && (S.asker ? S.asker === id : p.alive) && Date.now() - S.afterAt >= RP_AFTER_LOCK && (b.scene == null || b.scene === S.scene)) rpAdvance();
         return {};
@@ -835,6 +848,7 @@ function createRoom(code) {
       if (ph === 'rpScene') {
         const c = sc.scenes[S.scene];
         v.rp.scene = { i: S.scene, title: c.title, host: c.host, group: c.speakers.length > 1,
+          text: S.stage === 'talk' && S.rpText ? S.rpText.text : '',
           after: S.stage === 'after' ? { text: c.after.text, by: S.asker || null, wait: Math.max(0, RP_AFTER_LOCK - (Date.now() - S.afterAt)) } : null };
         v.order = S.order; v.idx = S.idx; v.stage = S.stage;
       }

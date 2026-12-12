@@ -11,6 +11,8 @@ const RP = (() => {
     dosTownN: 'Говори про місце так, щоб свої зрозуміли, а вбивці ні.',
     dosKiller: 'Твоє завдання — вгадати місце.',
     listen: 'Слухайте, хто справді знає місце.',
+    read: 'Читайте, хто справді знає місце.',
+    chat: 'Розмова — у чаті.',
     noteTown: 'Хто говорить так, наче не знає місця?',
     noteKiller: 'Що ти вже зрозумів про місце?',
     vote: 'Шукай того, хто не знав місця.',
@@ -99,6 +101,17 @@ const RP = (() => {
       tickClock();
     }
   }
+  // гра на відстані: розповіді сцен пишуться в грі, розмови — у чаті
+  const remote = s => !!(s.settings && s.settings.remote);
+  const storyPaper = (text, st = '') => paper('kraft', `<div class="r-narr r-story">${esc(text)}</div>`, { r: -1, label: 'розповідь', st: `margin-top:16px;${st}` });
+  // стрічка чату для великого екрана (обговорення й додатковий раунд на відстані)
+  const chatFeed = (s, n = 8) => {
+    const list = (s.chat || []).slice(-n);
+    return `<section class="r-record r-tv-chat" aria-label="Чат"><h2>Чат</h2>${list.length
+      ? `<ol>${list.map(c => `<li><b>${esc(c.who)}</b> ${esc(c.text)}</li>`).join('')}</ol>`
+      : '<p class="r-hint">Поки тихо. Пишіть у чаті на телефонах.</p>'}</section>`;
+  };
+  const chatKey = s => remote(s) && ['rpDiscuss', 'rpExtra'].includes(s.phase) ? (s.chat || []).slice(-1)[0]?.i || 0 : 0;
   const isSpeaking = s => s.phase === 'rpExtra' || (s.phase === 'rpScene' && s.stage === 'talk');
   function runTurnAction(button, send, s, action) {
     const extra = {};
@@ -226,15 +239,21 @@ const RP = (() => {
         const sc = rp.scene, after = s.stage === 'after' && sc.after, mine = cur === m.id && !after;
         const nextR = !after && sc.group ? s.order.slice(s.idx + 1).map(id => roleOf(s, id)).filter(Boolean) : [];
         const speaker = after ? null : `<div class="r-sp"><div class="r-pw">${pola(s, cur, { w: mine ? 96 : 130, h: mine ? 66 : 108, r: mine ? 4 : -5, meId: m.id })}</div>
-            <div style="min-width:0">${dymo(mine ? 'твій хід' : 'зараз говорить')}<div class="r-who">${esc(roleOf(s, cur))}</div>${nextR.length ? `<div class="r-next">далі: ${nextR.map(esc).join(', ')}</div>` : ''}</div></div>`;
+            <div style="min-width:0">${dymo(mine ? 'твій хід' : remote(s) ? (sc.text ? 'читаємо' : 'зараз пише') : 'зараз говорить')}<div class="r-who">${esc(roleOf(s, cur))}</div>${nextR.length ? `<div class="r-next">далі: ${nextR.map(esc).join(', ')}</div>` : ''}</div></div>`;
         const host = paper('tack', `<div class="r-narr">${esc(quote(sc.host))}</div>`, { r: after ? -1 : 1, label: 'ведучий', labelTop: 4, st: `margin-top:${after ? 14 : 4}px` });
         let tail;
         if (after) {
           lockAfter(s);
           const me = !sc.after.by || sc.after.by === m.id;
           tail = `<div style="position:relative;margin:2px 6px 0">${paper('crumple', `<div class="r-narr" style="color:#5b120e">${esc(quote(sc.after.text))}</div>`, { r: 2, st: 'width:88%;margin-left:auto' }).replace('<div class="r-narr"', `${dymo('уточнення', '', 'top:-6px;left:14px;--r:-3deg')}<div class="r-narr"`)}</div>
-            <div class="r-hint">${me ? 'Спершу постав питання.' : `${sc.after.by ? `${esc(roleOf(s, sc.after.by))} ставить питання.` : 'Уточнення.'} Слухайте відповідь.`}</div>
+            <div class="r-hint">${me ? `Спершу постав питання${remote(s) ? ' в чаті' : ''}.` : `${sc.after.by ? `${esc(roleOf(s, sc.after.by))} ставить питання.` : 'Уточнення.'} ${remote(s) ? 'Відповідь — у чаті.' : 'Слухайте відповідь.'}`}</div>
             ${phoneControls(s, me ? btn('Питання поставлено', 'data-rp="asked" data-wait disabled') : hostSkip(s, 'Далі →', true))}`;
+        } else if (remote(s)) {
+          if (mine && !sc.text) tail = `<textarea class="r-input r-story-input" id="rptxt" rows="6" placeholder="Напиши розповідь…" aria-label="Твоя розповідь"></textarea>
+            <div class="r-hint">Напиши розповідь, а тоді натисни «Готово».</div>
+            ${phoneControls(s, btn('Готово', 'id="rpsend"'))}`;
+          else tail = `${sc.text ? storyPaper(sc.text) : ''}<div class="r-hint">${sc.text ? (mine ? 'Усі читають…' : TXT.read) : `${esc(roleOf(s, cur))} пише розповідь…`}</div>
+            ${phoneControls(s, hostSkip(s, 'Далі →'))}`;
         } else tail = `<div class="r-hint">${mine ? 'Розкажи, а тоді натисни.' : TXT.listen}</div>
             ${phoneControls(s, mine ? btn('Я закінчив', 'data-rp="done"') : hostSkip(s, 'Далі →'))}`;
         return `${hud(`Сцена ${sc.i + 1}/${rp.nScenes}`, '', { rec: true, paused: s.paused })}${out(m)}${speaker || ''}${host}${tail}`;
@@ -244,14 +263,14 @@ const RP = (() => {
         return `${hud('Додатковий раунд', `${s.idx + 1} / ${s.order.length}`, { rec: true, paused: s.paused })}${notice(s)}
           <div class="r-sp"><div class="r-pw">${pola(s, cur, { w: mine ? 96 : 130, h: mine ? 66 : 108, r: -4, meId: m.id })}</div><div style="min-width:0">${dymo(mine ? 'твій хід' : 'зараз говорить')}<div class="r-who">${esc(roleOf(s, cur))}</div></div></div>
           ${paper('tack', `<div class="r-narr">${esc(quote(rp.extra.host))}</div>`, { r: 1, label: 'ведучий', labelTop: 4, st: 'margin-top:4px' })}
-          ${out(m)}${mine ? '' : `<div class="r-hint">${TXT.listen}</div>`}
+          ${out(m)}${remote(s) ? `<div class="r-hint">${mine ? 'Напиши в чаті, а тоді натисни.' : TXT.chat}</div>` : mine ? '' : `<div class="r-hint">${TXT.listen}</div>`}
           ${phoneControls(s, mine ? btn('Я закінчив', 'data-rp="done"') : hostSkip(s, 'Далі →'))}`;
       }
       case 'rpDiscuss':
         return `${hud('Перед арештом', 'усі разом', { rec: true, paused: s.paused })}${ransom('Обговорення', 30, 'margin-top:6px')}
           <div class="r-discuss-clock"><div class="r-clockbig"><span data-clock></span></div><img src="${A}magnifier-hand.webp" alt=""></div>
           ${discussPrompt()}
-          <div class="r-hint r-center">${TXT.vote}</div>
+          <div class="r-hint r-center">${remote(s) ? `${TXT.chat} ` : ''}${TXT.vote}</div>
           ${s.amHost ? phoneControls(s, btn('До голосування', 'data-rp="next"')) : ''}`;
       case 'vote': {
         const head = hud('Арешт', `голосів: ${doneOf(s, s.players.filter(p => p.alive).map(p => p.id))}`);
@@ -362,16 +381,21 @@ const RP = (() => {
         if (after) lockAfter(s);
         if (extra) return tvPage(H(title, title, true), `${notice(s)}<div class="r-tv-columns r-tv-extra">
           <div>${pola(s, cur, { w: 230, h: 155, r: -3 })}<div class="r-who">${esc(roleOf(s, cur))}</div></div>
-          <div>${paper('tack', `<div class="r-narr">${esc(quote(rp.extra.host))}</div>`, { label: 'ведучий' })}<p class="r-hint">${TXT.listen}</p></div>
+          <div>${paper('tack', `<div class="r-narr">${esc(quote(rp.extra.host))}</div>`, { label: 'ведучий' })}${remote(s) ? chatFeed(s, 5) : `<p class="r-hint">${TXT.listen}</p>`}</div>
           </div>`, timerControls(s, 'data-host') + (s.amHost ? btn('Далі →', 'data-host="next"') : ''));
         const nextR = !extra && !after && sc.group ? s.order.slice(s.idx + 1).map(id => roleOf(s, id)) : [];
         const who = after ? (sc.after.by || null) : cur;
         return `<img class="r-abs" src="${A}chalk.webp" alt="" style="left:500px;top:360px;width:520px;opacity:.22;transform:rotate(-12deg)">
           ${H(title, title, true)}
           ${who ? `<div class="r-abs r-turn-portrait" style="left:50px;top:96px;z-index:12">${pola(s, who, { w: 250, h: 200, r: -5 })}</div>
-          <div class="r-abs" style="left:56px;top:440px;z-index:12;width:330px">${dymo(after ? 'ставить уточнення' : 'зараз говорить')}<div class="r-who">${esc(roleOf(s, who))}</div>${nextR.length ? `<div class="r-next" style="font-size:15px">далі: ${nextR.map(esc).join(', ')}</div>` : ''}</div>` : ''}
-          ${paper('tack', `<div class="r-narr">${esc(quote(sc.host))}</div>`, { r: 1, label: 'ведучий', labelTop: 4, st: 'position:absolute;left:350px;top:90px;width:520px' })}
-          ${after ? paper('crumple', `<div class="r-narr" style="color:#5b120e">${esc(quote(sc.after.text))}</div>`, { r: 2, st: 'position:absolute;left:430px;top:380px;width:440px' }).replace('<div class="r-narr"', `${dymo('уточнення', '', 'top:-6px;left:14px;--r:-3deg')}<div class="r-narr"`) : `<div class="r-abs r-hint" style="left:380px;top:470px">${TXT.listen}</div>`}
+          <div class="r-abs r-turn-who" style="left:56px;top:440px;z-index:12;width:330px">${dymo(after ? 'ставить уточнення' : remote(s) ? (sc.text ? 'читаємо' : 'зараз пише') : 'зараз говорить')}<div class="r-who">${esc(roleOf(s, who))}</div>${nextR.length ? `<div class="r-next" style="font-size:15px">далі: ${nextR.map(esc).join(', ')}</div>` : ''}</div>` : ''}
+ ${remote(s) && !after ? (sc.text.length > 600
+            // довга розповідь: репліка ведучого рядком над текстом, уся площа — під розповідь
+            ? `<div class="r-abs r-tv-story has-text r-tv-long"><section class="r-record r-tv-storybox"><p class="r-tv-hostline">${dymo('ведучий', 'blk')} ${esc(quote(sc.host))}</p><h2>Розповідь</h2><div class="r-story" data-turn="${esc(s.turnId || '')}">${esc(sc.text)}</div></section></div>`
+            : `<div class="r-abs r-tv-story${sc.text ? ' has-text' : ''}">${paper('tack', `<div class="r-narr">${esc(quote(sc.host))}</div>`, { r: 1, label: 'ведучий', labelTop: 4 })}
+             ${sc.text ? `<section class="r-record r-tv-storybox"><h2>Розповідь</h2><div class="r-story" data-turn="${esc(s.turnId || '')}">${esc(sc.text)}</div></section>` : `<p class="r-hint">${esc(roleOf(s, cur))} пише розповідь…</p>`}</div>`)
+          : paper('tack', `<div class="r-narr">${esc(quote(sc.host))}</div>`, { r: 1, label: 'ведучий', labelTop: 4, st: 'position:absolute;left:350px;top:90px;width:520px' })}
+          ${remote(s) && !after ? '' : after ? paper('crumple', `<div class="r-narr" style="color:#5b120e">${esc(quote(sc.after.text))}</div>`, { r: 2, st: 'position:absolute;left:430px;top:380px;width:440px' }).replace('<div class="r-narr"', `${dymo('уточнення', '', 'top:-6px;left:14px;--r:-3deg')}<div class="r-narr"`) : `<div class="r-abs r-hint" style="left:380px;top:470px">${TXT.listen}</div>`}
           <img class="r-abs" src="${A}stamp.webp" alt="" style="right:40px;bottom:120px;width:130px;transform:rotate(12deg)">
           ${timerControls(s, 'data-host', true)}${skip('Далі →', !!after)}`;
       }
@@ -380,7 +404,7 @@ const RP = (() => {
           <div>${ransom('Обговорення', 38)}<p class="r-hint r-center">${TXT.vote}</p></div>
           <div class="r-clockbig"><span data-clock></span></div>
           <div class="r-record">${dymo('ведучий', 'blk')}<p class="r-hint">«${discussText}»</p></div></div>
-          ${tvWall({ roles: true, height: 58, only: ids.filter(id => Pl(s, id).alive) })}`,
+          ${remote(s) ? chatFeed(s, 6) : ''}${tvWall({ roles: true, height: remote(s) ? 44 : 58, only: ids.filter(id => Pl(s, id).alive) })}`,
           timerControls(s, 'data-host') + (s.amHost ? btn('До голосування', 'data-host="next"') : ''));
       case 'vote': {
         const candidates = s.players.filter(p => p.alive && (!s.cands || s.cands.includes(p.id))).map(p => p.id);
@@ -486,6 +510,41 @@ const RP = (() => {
       while (tw() > lim() && f > 15) { f -= 1; w.style.fontSize = f + 'px'; }
     });
   }
+  // розповідь на великому екрані: спершу зменшуємо шрифт, а якщо й так не влазить — повільно прокручуємо
+  const storyObserver = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(entries => entries.forEach(e => fitStoryEl(e.target)));
+  let storyRoll = { turn: '', pos: 0 };
+  function fitStoryEl(el) {
+    if (!el.isConnected) return storyObserver && storyObserver.unobserve(el);
+    // лише зменшуємо: розмір паперу залежить від тексту; дуже довгий текст — дрібніше
+    const min = el.textContent.length > 1200 ? 16 : 19;
+    let f = parseFloat(el.style.fontSize) || 25;
+    while (el.scrollHeight > el.clientHeight + 1 && f > min) { f -= 1; el.style.fontSize = f + 'px'; }
+    if (el.scrollHeight <= el.clientHeight + 1 || el.dataset.roll) return;
+    el.dataset.roll = '1';
+    // прокрутка встигає показати весь текст до кінця ходу: швидкість — від залишку часу, не повільніше 20 px/с
+    const TICK = 50, END = 4000;
+    // перемальовування (хтось вийшов, пауза) не повертає текст на початок
+    // позиція прив'язана до ходу: новий хід, навіть з таким самим текстом, починається зверху
+    const turn = el.dataset.turn || el.textContent, same = storyRoll.turn === turn;
+    let hold = same ? 0 : 20, atEnd = false, pos = same ? storyRoll.pos : 0;
+    if (!same) storyRoll = { turn, pos: 0 };
+    el.scrollTop = pos;
+    const roll = setInterval(() => {
+      if (!el.isConnected) return clearInterval(roll);
+      const left = Timer.left();
+      if (left == null && Timer.left({ showPaused: true }) != null) return;   // пауза: стоїмо разом із таймером
+      if (hold > 0) { hold--; return; }
+      if (atEnd) { atEnd = false; hold = 40; pos = 0; el.scrollTop = 0; storyRoll.pos = 0; return; }
+      const rest = el.scrollHeight - el.clientHeight - pos;
+      const ticks = left == null ? Infinity : Math.max(1, (left - END) / TICK);
+      pos += Math.max(1, rest / ticks);
+      el.scrollTop = pos; storyRoll.pos = pos;
+      if (pos >= el.scrollHeight - el.clientHeight - 1) { atEnd = true; hold = 80; }
+    }, TICK);
+  }
+  function fitStory(root) {
+    root.querySelectorAll('.r-tv-story .r-story').forEach(el => { fitStoryEl(el); if (storyObserver) storyObserver.observe(el); });
+  }
   function mount(root) {
     if (!document.getElementById('r-svg')) { const d = document.createElement('div'); d.id = 'r-svg'; d.innerHTML = SVG; document.body.append(d); }
     for (const el of watchedPapers) {
@@ -495,7 +554,7 @@ const RP = (() => {
       if (!paperObserver) return drawPaper(el);
       if (!watchedPapers.has(el)) { watchedPapers.add(el); paperObserver.observe(el); }
     });
-    const go = () => { root.querySelectorAll('.r-card').forEach(drawCard); fitWho(root); };
+    const go = () => { root.querySelectorAll('.r-card').forEach(drawCard); fitWho(root); fitStory(root); };
     document.fonts && document.fonts.status !== 'loaded' ? document.fonts.ready.then(go) : go();
     tickClock();
   }
@@ -651,10 +710,16 @@ const RP = (() => {
   }
   function lobbySettings(s) {
     const paces = [[0.67, 'Швидко'], [1, 'Звичайно'], [1.5, 'Повільно']];
+    const formats = [[0, 'Поруч — уголос'], [1, 'На відстані — текстом']];
     const pace = paces.find(([value]) => value === s.settings.pace) || paces[1];
     return `<details class="r-record r-lobby-setting">
       <summary><span>Темп</span><small class="r-pace-current">${pace[1]}</small></summary>
       <div class="r-pace">${paces.map(([value, label]) => `<button class="r-ticket" aria-pressed="${pace[0] === value}" ${s.amHost ? `data-pace="${value}"` : 'disabled'}>${label}</button>`).join('')}</div>
+    </details>
+    <details class="r-record r-lobby-setting">
+      <summary><span>Як граємо</span><small class="r-pace-current">${formats[remote(s) ? 1 : 0][1]}</small></summary>
+      <div class="r-pace">${formats.map(([value, label]) => `<button class="r-ticket" aria-pressed="${(remote(s) ? 1 : 0) === value}" ${s.amHost ? `data-remote="${value}"` : 'disabled'}>${label}</button>`).join('')}</div>
+      ${remote(s) ? '<p class="r-hint r-format-note">Розповіді в сценах пишуться в грі, а для розмов є чат. Голос — за бажанням у Discord чи Telegram.</p>' : ''}
     </details>
     <details class="r-record r-lobby-setting r-lobby-rules"><summary>Правила гри</summary>
       ${rulesText()}
@@ -811,6 +876,6 @@ const RP = (() => {
     setTimeout(() => layer.remove(), 4500);
   }
 
-  return { phone, tv, mount, note, showDossier, bindCovers, runAction, runTurnAction, bindTvActions, bindSound, lobbyTabs, home, join, tvHome, homeTabs, lobby, tvLobby, updateLobby, tvConfetti,
+  return { phone, tv, chatKey, mount, note, showDossier, bindCovers, runAction, runTurnAction, bindTvActions, bindSound, lobbyTabs, home, join, tvHome, homeTabs, lobby, tvLobby, updateLobby, tvConfetti,
     stepOf: s => step.game === s.game && step.dossier, nextStep: s => { step = { game: s.game, dossier: true }; }, startOk };
 })();

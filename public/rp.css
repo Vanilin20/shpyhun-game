@@ -793,3 +793,26 @@ body.rp .chat button:focus-visible,.rpv button.r-ticket:focus-visible,.rpv butto
 }
 /* COURIER-1: на ТВ відбиток у картці «Як грати» виразніший за фактуру чорного паперу */
 .rpv.tv .r-rule img.r-rule-ic-fingerprint{filter:invert(1) brightness(1.25) contrast(1.35) drop-shadow(0 0 2px #fff6);opacity:.9}
+/* рольовий на відстані: розповідь сцени текстом і стрічка чату на великому екрані */
+.r-story{white-space:pre-wrap;overflow-wrap:anywhere}
+.r-story-input{display:block;font:500 17px/1.45 'Lora',serif;color:#1d130b;resize:vertical;min-height:150px;margin:14px 0 10px;transform:none}
+.r-format-note{margin:9px 0 0}
+.r-tv-story{left:410px;top:90px;width:800px;bottom:140px;display:flex;flex-direction:column;align-items:flex-start;gap:6px;z-index:11}
+.r-tv-story>.r-paper{flex:none;width:520px}
+.rpv.tv .r-tv-story.has-text>.r-paper .r-narr{font-size:20px}
+.r-tv-story.has-text{top:80px}
+.r-tv-storybox{flex:0 1 auto;align-self:stretch;min-height:0;display:flex;flex-direction:column;margin-top:26px;padding:12px 22px 16px}
+.r-tv-storybox h2{flex:none;margin:0 0 6px;font-size:17px}
+.rpv.tv .r-tv-story .r-story{flex:1 1 auto;min-height:0;overflow:hidden;font:500 25px/1.4 'Lora',serif;color:#1d130b}
+.r-tv-story>.r-hint{margin:18px 0 0 20px}
+.r-tv-chat{margin-top:14px}
+.r-tv-chat h2{margin:0 0 6px;font-size:17px}
+.r-tv-chat ol{list-style:none;margin:0;padding:0;display:grid;gap:4px}
+.r-tv-chat li{font:500 17px/1.35 'Lora',serif;overflow-wrap:anywhere}
+.r-tv-chat li b{color:#6e291d}
+/* довга розповідь на великому екрані: уся ширина під текст (хто говорить — уже в шапці) */
+.rpv.tv:has(.r-tv-long) :is(.r-turn-portrait,.r-turn-who){display:none}
+.r-tv-story.r-tv-long{left:56px;width:1168px;top:84px;bottom:118px}
+.r-tv-story.r-tv-long .r-tv-storybox{margin-top:0;flex:1 1 auto}
+.r-tv-hostline{flex:none;margin:0 0 10px;padding-bottom:8px;border-bottom:1px dashed #846549;font:500 19px/1.35 'Lora',serif;color:#1d130b}
+.r-tv-hostline .r-dymo{position:static;display:inline-block;margin-right:6px;font-size:12px}

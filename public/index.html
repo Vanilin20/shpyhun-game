@@ -143,6 +143,7 @@ document.addEventListener('click', async e => {
 });
 function chrome(inRoom) {
   $('#top').hidden = !inRoom;
+  document.body.classList.remove('shp-home');   // «Червона шпальта» — лише на стартовому екрані
   if (!inRoom) {
     $('#hostbar').hidden = true; $('#overlay').hidden = true;
     document.body.classList.remove('classic-question-host');
@@ -177,26 +178,24 @@ function home(msg) {
   const rpHome = store.get('spy_home_mode') === 'roleplay';
   document.body.classList.toggle('rp', rpHome);
   if (rpHome) { $('#main').innerHTML = `<div class="rpv r-home">${RP.home(saved, msg)}</div>`; RP.mount($('#main')); }
-  else $('#main').innerHTML = `<div class="screen-in home">${RP.homeTabs('classic')}
-    <div class="front-mast">
-      <span class="fm-title">Вечірній</span>${ransom('ШПИГУН', 44, 'big')}<span class="fm-rule">❧ Ціна — одна підозра ❧</span></div>
-    <h1 class="headline">Серед вас — шпигун<small>Він знає лише тему, а ви — ще й місце. Вичисліть його, поки він не здогадався.</small></h1>
-    <p class="muted center" style="max-width:600px;margin:0 auto 14px">Безкоштовна гра для компанії 3–12 людей прямо в браузері, без встановлення: один телефон веде партію, решта — пульти гравців. Імена по колу, допит, п'ять рубрик на вибір — від малювання до газети, голосування і шанс для шпигуна вгадати місце. 560 локацій у 80 темах, усе налаштовується.</p>
-    ${msg ? `<div class="banner">${esc(msg)}</div>` : ''}
-    <section class="classified">
-      <span class="cl-top">Оголошення</span>
-      <label class="fld"><span>Твоє ім'я</span><input type="text" id="nameIn" maxlength="16" placeholder="${esc(egName('player'))}" value="${esc(saved)}" autocomplete="off"></label>
-      <button class="btn primary wide" id="createBtn"><span class="star">★</span>Створити кімнату<span class="star">★</span></button>
-      <div class="divider">або увійди за паролем</div>
-      <div class="joinrow">
-        <input type="text" class="code-in" id="codeIn" maxlength="4" placeholder="КОД" autocomplete="off" autocapitalize="characters" aria-label="Код кімнати">
-        <button class="btn" id="joinBtn">Увійти</button>
+  else $('#main').innerHTML = shpHome(RP.homeTabs('classic'), `
+    <div class="shp-entry">
+      ${msg ? `<div class="banner" role="status">${esc(msg)}</div>` : ''}
+      <label class="shp-label" for="nameIn">Твоє ім’я</label>
+      <input type="text" class="shp-input" id="nameIn" maxlength="16" placeholder="${esc(egName('player'))}" value="${esc(saved)}" autocomplete="off">
+      <button class="shp-primary" id="createBtn">Створити кімнату</button>
+      <div class="shp-join">
+        <label class="shp-label" for="codeIn">Увійти за кодом</label>
+        <input type="text" class="shp-input shp-code" id="codeIn" maxlength="4" placeholder="КОД" autocomplete="off" autocapitalize="characters" spellcheck="false">
+        <button class="shp-secondary" id="joinBtn">Увійти</button>
       </div>
-    </section>
-        <section class="myrooms" id="myrooms" hidden></section>
-    ${RULES}
-    <a class="linkbtn center" href="/screen">Є ноутбук чи ТВ? Відкрий великий екран →</a>
-  </div>`;
+    </div>
+    <section class="myrooms" id="myrooms" hidden></section>
+    <div class="shp-links">
+      ${RULES}
+      <a class="shp-tv-link" href="/screen"><span>Є ноутбук чи ТВ?</span> <b>Великий екран →</b></a>
+    </div>`);
+  document.body.classList.toggle('shp-home', !rpHome);
   document.querySelectorAll('[data-home]').forEach(b => b.onclick = () => { if (b.classList.contains('on')) return; store.set('spy_home_mode', b.dataset.home); Sound.paper && Sound.paper(); window.scrollTo(0, 0); home(); });
   $('#createBtn').onclick = async () => {
     const n = readPlayerName(); if (!n) return;
@@ -557,13 +556,11 @@ function screenHtml() {
         </section>
         <section class="present">
           <div class="sec-head"><span>Присутні · ${n} / ${s.maxPlayers}</span>${s.spies > 1 ? `<small class="acc">${s.spies === 3 ? 'три' : 'два'} шпигуни</small>` : ''}</div>
-          <ul class="lobby-roster">${s.players.map((p, i) => {
-            const sil = lobbySilhouette(p, i);
+          <ul class="lobby-roster">${s.players.map(p => {
             return `<li class="lobby-player" data-lobby-player="${p.id}">
-              ${lobbyPortrait(sil)}
+              ${lobbyPortrait(p, 'xl')}
               <b class="lobby-player-name">${esc(p.name)}</b>
               <div class="lobby-player-status">${p.id === m.id && p.id === s.hostId ? '<span>Ти · редактор</span>' : p.id === m.id ? '<span>Ти</span>' : p.id === s.hostId ? '<span>Редактор</span>' : ''}${p.online ? '' : '<span class="acc">Поза мережею</span>'}</div>
-              ${p.id === m.id ? `<button class="lobby-kick lobby-silhouette-button" data-lobby-sil="${sil % 6 + 1}" aria-label="Змінити силует" title="Інший силует">↻</button>` : ''}
               ${s.amHost && p.id !== m.id ? `<button class="lobby-kick" data-kick="${p.id}" aria-label="Прибрати ${esc(p.name)}">${ICON.close}</button>` : ''}
             </li>`;
           }).join('')}</ul>
@@ -826,11 +823,12 @@ function render() {
 function renderRp() {
   const s = st, m = me(), cur = s.order ? s.order[s.idx] : null;
   $('#overlay').hidden = true;
-  const key = JSON.stringify(['rp', s.game, s.phase, s.stage, s.idx, s.turnId, s.paused, s.rp.scene && s.rp.scene.i, s.notice, s.guess, s.guessBy, s.amHost, s.hostId, m.alive, m.vote, m.verdict, !!m.mine, m.canGuess, m.partnerIn, m.guessed, RP.stepOf(s), Sound.on,
+  const key = JSON.stringify(['rp', s.game, s.phase, s.stage, s.idx, s.turnId, s.paused, s.rp.scene && s.rp.scene.i, s.rp.scene && s.rp.scene.text, s.notice, s.guess, s.guessBy, s.amHost, s.hostId, m.alive, m.vote, m.verdict, !!m.mine, m.canGuess, m.partnerIn, m.guessed, RP.stepOf(s), Sound.on,
     s.players.map(p => [p.id, p.char, p.alive, p.left, p.score, p.sil]), s.named, s.done, s.res, s.rp.arrested, s.end && s.end.reason, s.history?.length]);
   if (key !== lastKey) {
     const keepFocus = document.activeElement && document.activeElement.id === 'txt';
     const typed = keepFocus ? $('#txt').value : null;
+    const storyFocus = document.activeElement && document.activeElement.id === 'rptxt' ? [document.activeElement.selectionStart, document.activeElement.selectionEnd] : null;
     lastKey = key;
     const phaseKey = s.game + s.phase + (s.stage || '') + (s.rp.scene ? s.rp.scene.i : '');
     if (phaseKey !== lastPhase) { if (lastPhase) s.phase === 'end' ? Sound.press() : s.phase === 'voteResult' ? Sound.reveal() : Sound.paper(); lastPhase = phaseKey; window.scrollTo(0, 0); }
@@ -839,6 +837,7 @@ function renderRp() {
     RP.bindCovers($('#main'), holdToReveal);
     RP.mount($('#main'));
     if (typed != null && $('#txt')) { $('#txt').value = typed; $('#txt').focus(); }
+    restoreStory(storyFocus);
     if (s.phase === 'end' && confettiFor !== s.game) {
       confettiFor = s.game;
       const spyWon = s.end.winner === 'spy';
@@ -874,8 +873,24 @@ function bindRpChat(root) {
   const button = root.querySelector('[data-rp-chat]');
   if (button) button.onclick = () => setChat(!chatOpen);
 }
+// рольовий на відстані: чернетка розповіді переживає перемальовування (пауза, вихід гравця тощо)
+let storyDraft = { key: '', text: '' };
+const storyKey = s => [s.game, s.rp.scene && s.rp.scene.i, s.idx, s.order && s.order[s.idx]].join();
+function restoreStory(sel) {
+  const t = $('#rptxt');
+  if (!t) return;
+  if (storyDraft.key === storyKey(st)) t.value = storyDraft.text;
+  if (sel) { t.focus({ preventScroll: true }); t.setSelectionRange(sel[0], sel[1]); }
+}
 function bindRp() {
   const main = $('#main'), s = st;
+  const story = $('#rptxt'), storyBtn = $('#rpsend');
+  if (story && storyBtn) {
+    story.oninput = () => { storyDraft = { key: storyKey(st), text: story.value }; };
+    const go = () => { const t = story.value.trim(); if (t) RP.runAction(storyBtn, api, 'rpText', { text: t, turnId: st.turnId }); else story.focus(); };
+    storyBtn.onclick = go;
+    story.onkeydown = e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); go(); } };
+  }
   bindRpChat(main);
   RP.bindSound(main, () => render());
   R.bindSettings(main, s, api);

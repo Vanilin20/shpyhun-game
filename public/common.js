@@ -54,6 +54,48 @@ function ransom(text, size = 34, cls = '') {
     return `<span class="rl ${v}" aria-hidden="true" style="--r:${r}deg;--i:${i}">${esc(ch)}</span>`;
   }).join('')}</span>`;
 }
+// ---------- стартовий екран Класики: «Червона шпальта» (власна графіка, без картинок Рольового) ----------
+const SHP_TEXT = [
+  'Усі бачать тему й локацію. Шпигун знає лише тему. Кожен по черзі питає про місце й слухає відповідь.',
+  'На голосуванні вирішіть, хто міг не знати місця. Якщо шпигун назве локацію, він може перемогти.',
+  'Імена по колу. Кожен вигадує персонажа з натяком на локацію й бачить імена тих, хто вже назвався.',
+  'Намалюй локацію. Чий малюнок підозрілий? Потім усі малюнки з’являться на великому екрані.',
+  'Кожен пише одне слово про локацію. Слова на стіл. Далі голосування за плакатом.',
+  'Скануйте QR або введіть код у грі. За столом від трьох до дванадцяти гравців.',
+  'Як граємо поруч — уголос. На відстані — пишемо питання, відповіді й пояснення.',
+  'Три емодзі. Кожен описує локацію трьома емодзі. Потім усі з’являються на екрані.',
+  'Предмети. Обери предмет і поясни, як він пов’язаний з локацією. Стеж за часом.',
+];
+// декоративні колонки газетного тексту: from — з якого абзацу починати, cols × rows абзаців
+const shpCols = (from, cols, rows = 4) => `<div class="shp-cols">${Array.from({ length: cols }, (_, c) =>
+  `<div>${Array.from({ length: rows }, (_, r) => `<p>${SHP_TEXT[(from + c * 2 + r) % SHP_TEXT.length]}</p>`).join('')}</div>`).join('')}</div>`;
+// фон-відбиток і колаж із заголовком; tabs — вкладки режимів, controls — картка з полями
+function shpHome(tabs, controls) {
+  const scrap = (cls, title, from, cols) => `<div class="shp-scrap ${cls}"><div class="shp-print"><strong>${title}</strong>${shpCols(from, cols)}</div></div>`;
+  const tones = [...'ШПИГУН'].map((ch, i) => `<span class="shp-letter shp-tone-${i}">${ch}</span>`).join('');
+  return `<div class="shp">
+    <svg class="shp-defs" width="0" height="0" aria-hidden="true"><defs><filter id="shpRoughen" x="-7%" y="-7%" width="114%" height="114%">
+      <feTurbulence type="fractalNoise" baseFrequency=".14" numOctaves="2" seed="21" result="fiber"/>
+      <feDisplacementMap in="SourceGraphic" in2="fiber" scale="2.6" xChannelSelector="R" yChannelSelector="G"/></filter></defs></svg>
+    <div class="shp-impression" aria-hidden="true">
+      <div class="shp-press shp-press-left"><strong>Вечірній випуск</strong>${shpCols(0, 3)}</div>
+      <div class="shp-press shp-press-right"><strong>Хроніка голосування</strong>${shpCols(4, 4)}</div>
+    </div>
+    <div class="shp-edition">
+      ${tabs}
+      <div class="shp-layout">
+        <section class="shp-hero" aria-labelledby="shpBrand">
+          <div class="shp-collage" aria-hidden="true">${scrap('shp-n1', 'Розшукується', 0, 3)}${scrap('shp-n2', 'Допит', 4, 2)}${scrap('shp-n3', 'Остання колонка', 6, 3)}${scrap('shp-n4', 'Термінова депеша', 2, 2)}</div>
+          <div class="shp-brand">
+            <h1 id="shpBrand" aria-label="Вечірній Шпигун"><span class="shp-evening" aria-hidden="true">Вечірній</span><span class="shp-letters" aria-hidden="true">${tones}</span></h1>
+            <p class="shp-premise">Серед вас — шпигун.<br>Він знає лише тему. Ви — ще й місце.</p>
+          </div>
+        </section>
+        <div class="shp-controls">${controls}</div>
+      </div>
+    </div>
+  </div>`;
+}
 // клаптики старих газет по краях сторінки
 function scraps() {
   if (document.querySelector('.scraps')) return;
@@ -105,20 +147,16 @@ function syncLobbySilhouettes(root, players) {
   root.querySelectorAll('[data-lobby-player]').forEach(card => {
     const sil = silhouettes.get(card.dataset.lobbyPlayer);
     if (!sil) return;
-    const image = card.querySelector('.lobby-portrait img');
-    if (image) {
-      const src = `/rp/sil-${sil}.webp`;
-      if (image.getAttribute('src') !== src) image.src = src;
-    } else {
-      const portrait = card.querySelector('.r-pola .ph');
-      const current = portrait && [...portrait.classList].find(c => /^s[1-6]$/.test(c));
-      if (current && current !== `s${sil}`) portrait.classList.replace(current, `s${sil}`);
-    }
+    // силуети — лише в Рольовому; у Класиці на картці ініціали
+    const portrait = card.querySelector('.r-pola .ph');
+    const current = portrait && [...portrait.classList].find(c => /^s[1-6]$/.test(c));
+    if (current && current !== `s${sil}`) portrait.classList.replace(current, `s${sil}`);
     const button = card.querySelector('[data-lobby-sil]');
     if (button) button.dataset.lobbySil = sil % 6 + 1;
   });
 }
-const lobbyPortrait = sil => `<span class="lobby-portrait" aria-hidden="true"><img src="/rp/sil-${sil}.webp" alt=""></span>`;
+// картка гравця в лобі Класики: ініціали, як до силуетів (картинки з public/rp/ — лише для Рольового)
+const lobbyPortrait = (p, cls = '') => `<span class="lobby-portrait" aria-hidden="true">${av(p, cls)}</span>`;
 
 // ---------- зв'язок із сервером: SSE, а якщо проксі його гальмує — опитування ----------
 function Live({ room, token = '', key = '', onState, onNoRoom }) {
