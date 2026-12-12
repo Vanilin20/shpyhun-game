@@ -69,6 +69,13 @@ const SHP_TEXT = [
 // декоративні колонки газетного тексту: from — з якого абзацу починати, cols × rows абзаців
 const shpCols = (from, cols, rows = 4) => `<div class="shp-cols">${Array.from({ length: cols }, (_, c) =>
   `<div>${Array.from({ length: rows }, (_, r) => `<p>${SHP_TEXT[(from + c * 2 + r) % SHP_TEXT.length]}</p>`).join('')}</div>`).join('')}</div>`;
+// Газетний відбиток поза аркушем, спільний для телефона й ТВ.
+function mountClassicImpression() {
+  document.body.insertAdjacentHTML('afterbegin', `<div class="classic-impression" aria-hidden="true">
+    <div class="shp-press shp-press-left"><strong>Вечірній випуск</strong>${shpCols(0, 3, 7)}</div>
+    <div class="shp-press shp-press-right"><strong>Хроніка голосування</strong>${shpCols(4, 4, 7)}</div>
+  </div>`);
+}
 // фон-відбиток і колаж із заголовком; tabs — вкладки режимів, controls — картка з полями
 function shpHome(tabs, controls) {
   const scrap = (cls, title, from, cols) => `<div class="shp-scrap ${cls}"><div class="shp-print"><strong>${title}</strong>${shpCols(from, cols)}</div></div>`;
@@ -142,6 +149,12 @@ function av(p, cls = '') {
 
 // У Рольовому лобі хеш порожнього game дорівнює 7.
 const lobbySilhouette = (p, index) => p.sil || ((index + 7) % 6) + 1;
+function classicPortrait(st, p) {
+  const index = st.players.findIndex(player => player.id === p.id);
+  if (index < 0) return `<span>${esc(initial(p))}</span>`;
+  const sil = lobbySilhouette(p, index);
+  return `<img src="/rp/sil-${sil}.webp" alt="">`;
+}
 function syncLobbySilhouettes(root, players) {
   const silhouettes = new Map(players.map((p, i) => [p.id, lobbySilhouette(p, i)]));
   root.querySelectorAll('[data-lobby-player]').forEach(card => {
@@ -555,10 +568,9 @@ const R = {
   },
   // плакат «Розшукується» (голосування)
   poster(st, p, { tag = 'div', sel = false, attr = '', stamp = '', i = 0 } = {}) {
-    const letter = initial(p);
     return `<${tag} class="wanted ${sel ? 'sel' : ''}" ${attr} style="${rot(i)};--i:${i}">
       <span class="w-top">Розшукується</span>
-      <span class="w-photo"><span>${esc(letter)}</span></span>
+      <span class="w-photo">${classicPortrait(st, p)}</span>
       <span class="w-name">${esc(dn(p))}</span>
       ${p.char && p.char !== p.name ? `<span class="w-real">він же ${esc(p.name)}</span>` : '<span class="w-real">&nbsp;</span>'}
       ${stamp ? `<span class="stamp w-stamp">${stamp}</span>` : ''}</${tag}>`;
@@ -583,7 +595,7 @@ const R = {
       <h1 class="front-h"><span>${w1}</span>${ransom(w2, 36)}</h1>
       <p class="deck">${esc(REASON[e.reason] || '')}</p>
       <div class="front-body">
-        <div class="figs">${spies.map(x => `<figure class="fig"><div class="photo"><span>${esc(initial(x))}</span></div>
+        <div class="figs">${spies.map(x => `<figure class="fig"><div class="photo">${classicPortrait(st, x)}</div>
           <span class="stamp">${spyWon ? 'На волі' : 'Викрито'}</span><figcaption>Фото редакції</figcaption></figure>`).join('')}</div>
         <section class="brief"><h3 class="brief-h"><span>Зведення редакції</span></h3><dl class="facts">${facts.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl></section>
       </div></article>`;

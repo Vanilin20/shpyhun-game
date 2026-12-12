@@ -60,11 +60,13 @@ wideLanding.addEventListener('change', () => {
   landing();
   if (typed && $('#codeIn')) $('#codeIn').value = typed;
 });
+mountClassicImpression();
+
 function landing(msg) {
   $('#foot').hidden = true; lastKey = 'landing';
   const rp = newRoomMode === 'roleplay';
   document.body.classList.toggle('rp', rp);
-  document.body.classList.remove('r8-rp');
+  document.body.classList.remove('r8-rp', 'classic-edition');
   document.body.classList.add('r8-start');   // спільні вкладки Класика/Рольовий — як на старті телефона
   document.body.classList.toggle('roleplay-start', rp);
   document.body.classList.toggle('classic-start', !rp);
@@ -203,8 +205,8 @@ function view() {
       <div class="wanted-grid">${R.alive(s).filter(p => !s.cands || s.cands.includes(p.id)).map((p, i) => R.poster(s, p, { i })).join('')}</div>`;
     case 'voteResult': {
       const bars = R.bars(s, { hideZero: true });
-      return `${R.phaseTag(s, 'Вирок')}<div class="verdict-out">${R.outs(s)}<p class="deck-line">Хто вони насправді — редакція повідомить пізніше.</p></div>
-        ${bars ? `<div style="max-width:760px;width:100%;margin:0 auto">${bars}</div>` : ''}`;
+      return `${R.phaseTag(s, 'Вирок')}<div class="tv-verdict"><div class="verdict-out">${R.outs(s)}<p class="deck-line">Хто вони насправді — редакція повідомить пізніше.</p></div>
+        ${bars}</div>`;
     }
     case 'guess': return `<div class="tv-wait"><span class="stamp big">Шанс шпигуна</span><h1 class="headline">${ransom('Тиша в залі', 60)}<span>Шпигун говорить</span></h1>
       <p class="deck-line">${s.spies > 1 ? 'Кожен шпигун може окремо назвати локацію. Вгадає — перемога шпигунів. Помилиться — вибуває.' : 'Шпигун може назвати локацію. Вгадає — перемога. Помилиться — програш.'}</p></div>`;
@@ -213,8 +215,7 @@ function view() {
       <p class="deck-line">Мирні вирішують на телефонах, чи це правильно.</p></div>`;
     case 'words': return `<div class="tv-wait">${s.notice ? `<div class="banner">${esc(s.notice)}</div>` : ''}<h1 class="headline">${ransom('Одне слово', 64)}<span>Остання колонка</span><small>Кожен пише одне слово про локацію.</small></h1></div>`;
     case 'wordsReveal': return `${R.phaseTag(s)}<h1>Слова на стіл</h1>${R.words(s)}`;
-    case 'end': { const e = s.end, spyWon = e.winner === 'spy';
-      return `<div class="tv-endgrid"><div>${R.front(s)}</div><div class="tv-end2">${R.scores(s)}${R.votes(s)}</div></div>`; }
+    case 'end': return `<div class="tv-endgrid"><div>${R.front(s)}</div><div class="tv-end2" tabindex="0" role="region" aria-label="Рахунок, розбір голосів і архів">${R.scores(s)}${R.votes(s)}${R.history(s)}</div></div>`;
   }
   return '';
 }
@@ -303,6 +304,7 @@ function render() {
   const rpOn = !!(s.rp && s.phase !== 'lobby') || rpLobby;
   document.body.classList.toggle('rp', rpOn);
   document.body.classList.toggle('r8-rp', rpOn && !rpLobby);
+  document.body.classList.toggle('classic-edition', !rpOn);
   if (rpLobby) return renderRpLobby();
   if (rpOn) return renderRp();
   $('#codeChip').textContent = s.code;
@@ -316,8 +318,11 @@ function render() {
     const pk = s.game + s.phase + (s.stage || '');
     const fresh = pk !== lastPhaseKey; lastPhaseKey = pk;
     const openSettings = fresh ? [] : R.openSettings($('#main'));
-    $('#main').innerHTML = `<div class="screen-in page-${s.phase}">${s.phase !== 'lobby' && s.phase !== 'end' ? R.progress(s) : ''}${view()}</div>`;
+    const archiveOpen = !fresh && !!$('#main details.archive[open]');
+    const longVoteNames = s.phase === 'vote' && s.players.length > 6 && s.players.some(p => dn(p).length > 32);
+    $('#main').innerHTML = `<div class="screen-in page-${s.phase}${longVoteNames ? ' vote-long-names' : ''}">${s.phase !== 'lobby' && s.phase !== 'end' ? R.progress(s) : ''}${view()}</div>`;
     R.restoreSettings($('#main'), openSettings);
+    if (archiveOpen && $('#main details.archive')) $('#main details.archive').open = true;
     $('#main').querySelectorAll('[data-kick]').forEach(b => b.onclick = () => act('kick', { target: b.dataset.kick }));
     R.bindSettings($('#main'), s, act);
     if ($('#soundBtn')) $('#soundBtn').onclick = () => { Sound.toggle(); lastKey = ''; render(); };

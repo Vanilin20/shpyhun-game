@@ -141,9 +141,11 @@ document.addEventListener('click', async e => {
     location.href = '/screen?r=' + encodeURIComponent(code);
   } finally { toScreenBusy = false; }
 });
+mountClassicImpression();
+
 function chrome(inRoom) {
   $('#top').hidden = !inRoom;
-  document.body.classList.remove('shp-home');   // «Червона шпальта» — лише на стартовому екрані
+  document.body.classList.remove('shp-home', 'classic-edition');
   document.body.classList.remove('r8-rp', 'r8-start', 'roleplay-start', 'classic-start');   // вигляд партії Рольового й спільні вкладки старту
   if (!inRoom) {
     $('#hostbar').hidden = true; $('#overlay').hidden = true;
@@ -281,6 +283,7 @@ async function joinScreen(code, msg) {
   if (seq !== joinSeq || lastKey !== 'join') return;
   const rp = !!ex && ex.mode === 'roleplay';
   document.body.classList.toggle('rp', rp);
+  document.body.classList.toggle('classic-edition', !rp);
   const saved = store.get('spy_name') || '';
   if (rp) { $('#main').innerHTML = `<div class="rpv r-home r-join-screen">${RP.join(code, saved, msg)}</div>`; RP.mount($('#main')); }
   else $('#main').innerHTML = `<div class="screen-in home">
@@ -555,9 +558,9 @@ function textRound(s, m) {
   const u = TEXT_UI[s.phase];
   if (!m.alive) return `${R.phaseTag(s)}${outBanner()}${wait('Інші гравці готують матеріали для газети…')}`;
   if (m.mine) return `${R.phaseTag(s)}<div class="paper" style="--rot:1deg"><div class="lbl">${u.ready}</div><p class="center">${esc(m.mine)}</p></div>${wait('Чекаємо інших…')}`;
-  return `${R.phaseTag(s)}<h1>${u.h}</h1><p class="muted">${m.isSpy ? `Ти шпигун. Пиши так, ніби знаєш місце, — підлаштуйся під тему «${esc(s.theme)}».` : u.p}</p>
+  return `${R.phaseTag(s)}<h1>${u.h}</h1><div class="press-compose"><p class="muted">${m.isSpy ? `Ти шпигун. Пиши так, ніби знаєш місце, — підлаштуйся під тему «${esc(s.theme)}».` : u.p}</p>
     <textarea id="rtxt" maxlength="140" rows="3" placeholder="${esc(u.ph)}"></textarea>
-    <button class="btn primary wide" id="rsend" data-a="text">Готово</button><div id="dots"></div>`;
+    <button class="btn primary wide" id="rsend" data-a="text">Готово</button><div id="dots"></div></div>`;
 }
 function screenHtml() {
   if (TEXT_UI[st.phase]) return textRound(st, me());
@@ -679,10 +682,10 @@ function screenHtml() {
       if (!m.alive) return `${R.phaseTag(s)}${outBanner()}${wait('Інші пишуть відгуки…')}`;
       if (m.mine) return `${R.phaseTag(s)}<div class="paper" style="--rot:1deg"><div class="lbl">Твій відгук</div><div class="stars">${'★'.repeat(m.mine.s)}<i>${'★'.repeat(5 - m.mine.s)}</i></div><p class="center">«${esc(m.mine.t)}»</p></div>${wait('Чекаємо інших…')}`;
       return `${R.phaseTag(s)}<h1>Відгук на місце</h1>
-        <p class="muted">${m.isSpy ? `Ти шпигун. Напиши відгук так, ніби ти там був — підлаштуйся під тему «${esc(s.theme)}».` : 'Напиши короткий відгук на цю локацію й поставь зірки, але не називай її. Свої впізнають, а шпигун мусить вигадувати.'}</p>
+        <div class="press-compose"><p class="muted">${m.isSpy ? `Ти шпигун. Напиши відгук так, ніби ти там був — підлаштуйся під тему «${esc(s.theme)}».` : 'Напиши короткий відгук на цю локацію й поставь зірки, але не називай її. Свої впізнають, а шпигун мусить вигадувати.'}</p>
         <div class="starpick" id="stars">${[1, 2, 3, 4, 5].map(n => `<button type="button" data-s="${n}">★</button>`).join('')}</div>
         <textarea id="rvtxt" maxlength="140" rows="3" placeholder="Напр.: Дорого, довго чекали, але персонал душка…"></textarea>
-        <button class="btn primary wide" id="rvSend" disabled>Опублікувати</button><div id="dots"></div>`;
+        <button class="btn primary wide" id="rvSend" disabled>Опублікувати</button><div id="dots"></div></div>`;
     }
     case 'scene':
       if (!m.alive) return `${R.phaseTag(s)}${outBanner()}${wait('Інші складають сцени…')}`;
@@ -737,6 +740,7 @@ function screenHtml() {
       return `${R.front(s, m.id)}
         ${R.scores(s)}
         ${R.votes(s)}
+        ${R.history(s)}
         ${s.amHost ? R.settings(s) : ''}
         ${s.amHost ? '' : waiting(`Нову партію почне <b>${esc(P(s.hostId).name)}</b>`)}
         <button class="linkbtn" id="leaveBtn">${ICON.door}Вийти з кімнати</button>`;
@@ -769,6 +773,7 @@ function render() {
   const rpOn = !!(s.rp && s.phase !== 'lobby') || rpLobby;
   document.body.classList.toggle('rp', rpOn);
   document.body.classList.toggle('r8-rp', rpOn && !rpLobby);
+  document.body.classList.toggle('classic-edition', !rpOn);
   if (rpLobby) return renderRpLobby();
   if (rpOn) return renderRp();
   RP.note(s, m, false);
@@ -800,9 +805,11 @@ function render() {
     lastKey = key;
     lastInputKey = inputKey;
     const openSettings = phaseKey === lastPhase ? R.openSettings($('#main')) : [];
+    const archiveOpen = phaseKey === lastPhase && !!$('#main details.archive[open]');
     if (phaseKey !== lastPhase) { if (lastPhase) s.phase === 'end' ? Sound.press() : REVEAL.includes(s.phase) ? Sound.reveal() : Sound.paper(); lastPhase = phaseKey; }
     $('#main').innerHTML = `<div class="screen-in page-${s.phase}">${screenHtml()}</div>`;
     R.restoreSettings($('#main'), openSettings);
+    if (archiveOpen && $('#main details.archive')) $('#main details.archive').open = true;
     bind();
     if (keepSilhouetteFocus) $('[data-lobby-sil]')?.focus({ preventScroll: true });
     const field = draft && document.getElementById(draft.id);
