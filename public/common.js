@@ -409,7 +409,8 @@ const R = {
     };
     const need = st.favNeed != null ? st.favNeed : R.alive(st).length;
     const noWinner = (st.favGone || []).length ? 'Переможець вийшов' : Object.keys(cnt).length ? 'Голоси розійшлися — шпальта сьогодні порожня.' : 'Голосів не було.';
-    const status = won ? (win.length ? '<p class="muted center">Редакція обрала — на першу шпальту! +1 до рахунку.</p>' : `<p class="muted center">${noWinner}</p>`)
+    const gone = (st.favGone || []).length ? ' Один із переможців вийшов.' : '';
+    const status = won ? (win.length ? `<p class="muted center">Редакція обрала — на першу шпальту! +1 до рахунку.${gone}</p>` : `<p class="muted center">${noWinner}</p>`)
       : `<p class="muted center">${interactive && m.alive ? (m.favPick ? 'Голос враховано — можна змінити.' : 'Тапни найкращий запис (не свій).') : 'Читаємо й голосуємо за найкращий.'} Переможець отримає +1 до рахунку. Проголосували: ${(st.done || []).length} / ${need}</p>`;
     return `${status}<div class="fav kind-${kind}">${ps.map((p, i) => `
       <div class="paper fv ${win.includes(p.id) ? 'win' : ''} ${m.favPick === p.id ? 'picked' : ''} ${interactive && !won && m.alive && p.id !== m.id ? 'tap' : ''}" style="${rot(i)};animation-delay:${i * .12}s" ${interactive && !won && m.alive && p.id !== m.id ? `data-fav="${p.id}"` : ''}>
