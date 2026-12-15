@@ -41,7 +41,10 @@ function normalizeRoomCode(value) {
     .replace(/[^A-Z]/g, '').slice(0, 4);
 }
 const isLocalHost =/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
-const API = isLocalHost ? '' : 'https://shpyhun-game.onrender.com';
+// сторінка з локального сервера (localhost чи адреса у Wi-Fi з QR) працює з цим самим сервером;
+// віддалений бекенд — лише для опублікованого фронтенду
+const isLanHost = /^(10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+|169\.254\.\d+\.\d+|[^.]+\.local)$/i.test(location.hostname);
+const API = isLocalHost || isLanHost ? '' : 'https://shpyhun-game.onrender.com';
 
 // ---------- газетні дрібниці ----------
 // літери, вирізані з різних газет (як у листі з викупом)
@@ -179,18 +182,41 @@ const lobbyPortrait = sil => `<span class="lobby-portrait" aria-hidden="true"><i
 // ---------- зв'язок із сервером: SSE, а якщо проксі його гальмує — опитування ----------
 function Live({ room, token = '', key = '', onState, onNoRoom }) {
   let es = null, poll = null, lastAct = 0, got = false, startedAt = Date.now(), dead = false, restoring = false, tries = 0;
+  let lastNow = 0, pollSeq = 0, pollApplied = 0, lastView = null, imageRestore = null;
   const qs = `room=${encodeURIComponent(room)}&t=${encodeURIComponent(token)}&key=${encodeURIComponent(key)}`;
-  const SK = 'spy_snap_' + String(room).toUpperCase();
+  const CODE = String(room).toUpperCase(), SK = 'spy_snap_' + CODE;
   const lost = on => document.body.classList.toggle('reconnecting', on);
   const handle = v => {
+    if (dead) return;                                   // відповідь для вже закритої кімнати
+    if (v.code && v.code !== CODE) return;              // чужа кімната
+    // запізніла відповідь: стан, старіший за вже показаний, не приймаємо (сервер — один годинник;
+    // різкий стрибок назад більш ніж на 30 с — уже інший запуск сервера, його приймаємо)
+    if (!v.noRoom && v.now && v.now < lastNow && lastNow - v.now < 30000) return;
     got = true; lastAct = Date.now(); lost(false);
     if (v.noRoom) return noRoom();
+    if (v.now) lastNow = v.now;
     if (v.snap) { try { localStorage.setItem(SK, v.snap); } catch (e) {} delete v.snap; }
     tries = 0;
-    onState(v);
+    // сервер перезапускався: повертаємо свою вже здану роботу (малюнок чи сцену) без дій гравця
+    lastView = v;
+    const imageKey = JSON.stringify([v.game, v.phase, v.slot, v.voteNo]);
+    if (v.needImg && token && imageRestore?.key !== imageKey) {
+      const kind = { drawing: 'draw', drawReveal: 'draw', scene: 'scene', sceneReveal: 'scene' }[v.phase];
+      const keep = kind && keptImages(CODE)[kind];
+      const job = imageRestore = { key: imageKey, pending: !!keep && !v.me?.mine };
+      if (job.pending) postApi({ action: 'restoreImg', room: CODE, token, keep }).then(async () => {
+        if (dead || imageRestore !== job) return;
+        job.pending = false;
+        const applied = await pollOnce();
+        if (!applied && !dead && lastView && imageRestore === job) onState(lastView, false);
+      });
+    }
+    onState(v, imageRestore?.key === imageKey && imageRestore.pending);
   };
   // кімнати нема: якщо є знімок — сервер, мабуть, перезапустився; відновлюємо
   function noRoom() {
+    lastNow = 0;   // після відновлення кімнати стан приходить від нового запуску сервера
+    lastView = imageRestore = null;
     let snap = null; try { snap = localStorage.getItem(SK); } catch (e) {}
     if (!snap || tries >= 4) { try { localStorage.removeItem(SK); } catch (e) {} stop(); onNoRoom && onNoRoom(); return; }
     if (restoring) return;
@@ -202,7 +228,16 @@ function Live({ room, token = '', key = '', onState, onNoRoom }) {
       setTimeout(() => { if (!dead && !poll) open(); }, r && r.ok ? 0 : 3000);
     });
   }
-  const pollOnce = () => fetch(API + '/state?' + qs, { cache: 'no-store' }).then(r => r.json()).then(handle).catch(() => {});
+  // запити опитування можуть повернутися не по черзі: застосовуємо лише новіший за вже застосований
+  const pollOnce = () => {
+    const n = ++pollSeq;
+    return fetch(API + '/state?' + qs, { cache: 'no-store' }).then(r => r.json()).then(v => {
+      if (n < pollApplied) return true;
+      pollApplied = n;
+      handle(v);
+      return true;
+    }).catch(() => false);
+  };
   function startPoll() { if (es) { es.close(); es = null; } if (!poll) { poll = setInterval(pollOnce, 1500); pollOnce(); } }
   function open() {
     if (dead) return;
@@ -223,10 +258,19 @@ function Live({ room, token = '', key = '', onState, onNoRoom }) {
   return { stop, refresh: () => { if (poll) pollOnce(); }, forget: () => { try { localStorage.removeItem(SK); } catch (e) {} } };
 }
 
+// зашифровані сервером копії зданих робіт гравця в цій кімнаті: { draw, scene }
+const keptImages = code => { try { return JSON.parse(localStorage.getItem('spy_img_' + String(code).toUpperCase())) || {}; } catch (e) { return {}; } };
 async function postApi(body) {
   try {
     const r = await fetch(API + '/api', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-    return await r.json();
+    const out = await r.json();
+    // сервер прийняв малюнок чи сцену — зберігаємо копію, щоб повернути її після перезапуску сервера
+    if (out && out.keep && body.room) {
+      const code = String(body.room).toUpperCase();
+      try { localStorage.setItem('spy_img_' + code, JSON.stringify({ ...keptImages(code), [body.action === 'scene' ? 'scene' : 'draw']: out.keep })); } catch (e) {}
+      delete out.keep;
+    }
+    return out;
   } catch (e) { return { error: "Немає зв'язку з сервером. Перевір інтернет." }; }
 }
 
@@ -248,7 +292,8 @@ async function runButtonAction(button, send, action, extra) {
 function bindHostButtons(root, state, send) {
   root.querySelectorAll('[data-host]').forEach(button => {
     const action = button.dataset.host;
-    const extra = action === 'next' ? { ph: state.phase, stg: state.stage || '' } : {};
+    // «Далі» несе етап, підетап і хід, які бачив ведучий: сервер не завершить ними наступний хід
+    const extra = action === 'next' ? { ph: state.phase, stg: state.stage || '', ...(state.turnId ? { turnId: state.turnId, idx: state.idx } : {}) } : {};
     button.onclick = () => runButtonAction(button, send, action, extra);
   });
 }
@@ -300,7 +345,6 @@ const REASON = {
   caught: 'Усіх шпигунів вигнали, а локацію вони не назвали',
   wrong: 'Шпигун назвав неправильну локацію',
   guessed: 'Шпигун вгадав локацію!',
-  survived: 'Шпигун вцілів після обох голосувань',
   fewLeft: 'Мирних лишилося не більше, ніж шпигунів',
 };
 const PHASE_NAME = {
@@ -316,12 +360,18 @@ const ROUND_NAME = { drawing: 'Малювання', items: 'Предмети', s
 const TIME_NAME = [['nameTurn', "Ім'я персонажа"], ['question', 'Одне питання'], ['drawing', 'Малювання'], ['explain', 'Пояснення предмета'], ['scene', 'Сцена'], ['emoji', 'Емодзі'],
   ['press', 'Газета'], ['vote', 'Голосування'], ['words', 'Одне слово'], ['guess', 'Шанс шпигуна']];
 const fmtSec = n => n >= 60 ? `${Math.floor(n / 60)}:${String(n % 60).padStart(2, '0')}` : `${n} с`;
+const afterVotes = n => n === 1 ? 'після одного голосування' : `після ${n === 2 ? 'двох' : n === 3 ? 'трьох' : n} голосувань`;
 const rot = i => `--rot:${[-2.2, 1.6, -1, 2.4, -1.8, 1.1, -2.6, 1.9][i % 8]}deg`;
 
 // ---------- спільні блоки ----------
 const R = {
   P(st, id) { return st.players.find(p => p.id === id) || { name: '?', char: '' }; },
   alive(st) { return st.players.filter(p => p.alive); },
+  candidates(st) { return R.alive(st).filter(p => !p.left && (!st.cands || st.cands.includes(p.id))); },
+  voters(st) {
+    const candidates = R.candidates(st);
+    return R.alive(st).filter(p => !p.left && candidates.some(c => c.id !== p.id));
+  },
   // у додаткових раундах після голосування показуємо, що сталося (хто вибув)
   phaseTag(st, text) { return `<div class="phase-tag"><span>${esc(text || PHASE_NAME[st.phase] || '')}</span></div>${st.notice && ['drawing', 'items', 'scene', 'emoji', 'review', 'horoscope', 'ads', 'headline'].includes(st.phase) ? `<div class="banner">${esc(st.notice)}</div>` : ''}`; },
 
@@ -349,7 +399,7 @@ const R = {
   fav(st, kind, interactive = false) {
     const src = (kind === 'review' ? st.reviews : st.texts) || {}, m = st.me || {};
     const won = st.stage === 'won', win = st.favWin || [], cnt = st.favCount || {};
-    const ps = R.alive(st).filter(p => src[p.id]);
+    const ps = st.players.filter(p => src[p.id] && !p.left);
     const body = (p, i) => {
       const e = src[p.id], by = `<div class="by">${kind === 'headline' ? 'Від нашого кореспондента: ' : '— '}${esc(dn(p))}</div>`;
       if (kind === 'review') return `<div class="who">${av(p)}<b>${esc(dn(p))}</b></div><div class="stars">${'★'.repeat(e.s)}<i>${'★'.repeat(5 - e.s)}</i></div><p>«${esc(e.t)}»</p>`;
@@ -357,9 +407,10 @@ const R = {
       if (kind === 'ads') return `<div class="ad-head">★ Оголошення ★</div><p>${esc(e)}</p>${by}`;
       return `<h3 class="hl">${esc(e)}</h3>${by}`;
     };
-    const left = R.alive(st).length - (st.done || []).length;
-    const status = won ? (win.length ? '<p class="muted center">Редакція обрала — на першу шпальту! +1 до рахунку.</p>' : `<p class="muted center">${Object.keys(cnt).length ? 'Голоси розійшлися — шпальта сьогодні порожня.' : 'Голосів не було.'}</p>`)
-      : `<p class="muted center">${interactive && m.alive ? (m.favPick ? 'Голос враховано — можна змінити.' : 'Тапни найкращий запис (не свій).') : 'Читаємо й голосуємо за найкращий.'} Переможець отримає +1 до рахунку. Проголосували: ${(st.done || []).length} / ${R.alive(st).length}</p>`;
+    const need = st.favNeed != null ? st.favNeed : R.alive(st).length;
+    const noWinner = (st.favGone || []).length ? 'Переможець вийшов' : Object.keys(cnt).length ? 'Голоси розійшлися — шпальта сьогодні порожня.' : 'Голосів не було.';
+    const status = won ? (win.length ? '<p class="muted center">Редакція обрала — на першу шпальту! +1 до рахунку.</p>' : `<p class="muted center">${noWinner}</p>`)
+      : `<p class="muted center">${interactive && m.alive ? (m.favPick ? 'Голос враховано — можна змінити.' : 'Тапни найкращий запис (не свій).') : 'Читаємо й голосуємо за найкращий.'} Переможець отримає +1 до рахунку. Проголосували: ${(st.done || []).length} / ${need}</p>`;
     return `${status}<div class="fav kind-${kind}">${ps.map((p, i) => `
       <div class="paper fv ${win.includes(p.id) ? 'win' : ''} ${m.favPick === p.id ? 'picked' : ''} ${interactive && !won && m.alive && p.id !== m.id ? 'tap' : ''}" style="${rot(i)};animation-delay:${i * .12}s" ${interactive && !won && m.alive && p.id !== m.id ? `data-fav="${p.id}"` : ''}>
         ${body(p, i)}${won ? `<span class="fcount">${cnt[p.id] || 0} ♥</span>` : ''}${win.includes(p.id) ? '<span class="stamp fstamp">На першу шпальту</span>' : ''}</div>`).join('')}</div>`;
@@ -369,14 +420,14 @@ const R = {
     const slots = st.slots || [], pre = st.pre == null ? 1 : st.pre, late = st.lateIdx == null ? -1 : st.lateIdx;
     const base = late >= 0 ? slots.slice(0, late) : slots;
     const steps = [['Ролі'], ['Імена'], ...base.slice(0, pre).map(k => [ROUND_NAME[k] || k]), ['Допит'], ...base.slice(pre).map(k => [ROUND_NAME[k] || k]), ['Голосування'], ['Одне слово'], ['Голосування']];
-    const multi = (st.spies || 1) > 1;
-    if (multi) steps.push([late >= 0 ? ROUND_NAME[slots[late]] || 'Раунд' : 'Раунд'], ['Голосування']);
+    const multi = (st.spies || 1) > 1, noLate = (st.settings || {}).rounds === 0;   // «Жодної»: перед третім голосуванням нічого
+    if (multi) steps.push(...(noLate ? [] : [[late >= 0 ? ROUND_NAME[slots[late]] || 'Раунд' : 'Раунд']]), ['Голосування']);
     const ph = st.phase, vn = st.voteNo || 1, iQ = 2 + pre, iV1 = 3 + base.length;
     let cur = -1;
     if (ph === 'roles') cur = 0;
     else if (ph === 'names' || ph === 'namesReveal') cur = 1;
     else if (ph === 'questions') cur = iQ;
-    else if (['vote', 'voteResult', 'guess', 'verdict'].includes(ph)) cur = vn === 1 ? iV1 : vn === 2 ? iV1 + 2 : iV1 + 4;
+    else if (['vote', 'voteResult', 'guess', 'verdict'].includes(ph)) cur = vn === 1 ? iV1 : vn === 2 ? iV1 + 2 : iV1 + (noLate ? 3 : 4);
     else if (ph === 'words' || ph === 'wordsReveal') cur = vn >= 3 ? iV1 + 3 : iV1 + 1;
     else if (ph === 'end') cur = steps.length;
     else if (st.slot != null) cur = st.slot === late ? iV1 + 3 : st.slot < pre ? 2 + st.slot : iQ + 1 + (st.slot - pre);
@@ -419,11 +470,11 @@ const R = {
   order(st) {
     return `<div class="order">${st.order.map((id, i) => `<span class="${i === st.idx ? 'cur' : i < st.idx ? 'past' : ''}">${esc(dn(R.P(st, id)))}</span>`).join('')}</div>`;
   },
-  bars(st, { hideZero = false } = {}) {
-    const r = st.res || { counts: {} };
+  bars(st, { hideZero = false, round } = {}) {
+    const r = round || st.res || { counts: {} };
     const max = Math.max(1, ...Object.values(r.counts));
     const outs = r.outs || [];
-    const players = st.players.filter(p => (p.alive || outs.includes(p.id)) && (!hideZero || r.counts[p.id] > 0));
+    const players = st.players.filter(p => (p.alive || outs.includes(p.id) || (round && p.id in r.counts)) && (!hideZero || r.counts[p.id] > 0));
     if (hideZero && !players.length) return '';
     return `<div class="bars">${players.map(p => {
       const c = r.counts[p.id] || 0;
@@ -432,6 +483,9 @@ const R = {
   },
   // голосування, що вигонить двох (перше при трьох шпигунах)
   needNote(st) { return st.need > 1 ? `<div class="banner">Перше голосування вигонить <b>двох</b>: вибувають двоє з найбільшою кількістю голосів.</div>` : ''; },
+  autoExpulsion(st, cls = 'deck-line') {
+    return (st.res?.auto || []).map(id => `<p class="${cls} auto-expulsion">Суперник вийшов — ${esc(dn(R.P(st, id)))} вигнано без голосування</p>`).join('');
+  },
   // результат голосування: один або кілька вигнаних
   outs(st, small) {
     const r = st.res || {}, outs = (r.outs || []).map(id => R.P(st, id)).filter(Boolean), m = st.me;
@@ -447,10 +501,11 @@ const R = {
   // налаштування ведучого в лобі (іншим — лише показ)
   settings(st) {
     const s = st.settings, ed = st.amHost;
-    const chip = (k, label) => `<button class="opt-chip tgl ${s[k] !== false ? 'on' : ''}" ${ed ? `data-set="${k}"` : 'disabled'} aria-pressed="${s[k] !== false}">${label}</button>`;
+    const rounds = s.rounds == null ? 2 : s.rounds;
+    const chip = (k, label) => `<button class="opt-chip tgl ${s[k] !== false ? 'on' : ''}" ${ed && rounds !== 0 ? `data-set="${k}"` : 'disabled'} aria-pressed="${s[k] !== false}">${label}</button>`;
     const pick = (attr, cur, opts) => opts.map(([v, l]) => `<button class="opt-chip ${cur === v ? 'on' : ''}" ${ed ? `data-${attr}="${v}"` : 'disabled'} aria-pressed="${cur === v}">${l}</button>`).join('');
     const times = st.times || {}, own = s.times || {};
-    const n = st.players.length, rounds = s.rounds == null ? 2 : s.rounds;
+    const n = st.players.filter(p => p.online).length;
     const roundCounts = [[0, 'Жодної'], [1, 'Одна'], [2, 'Дві'], [3, 'Три']];
     const spyCounts = [[0, 'Авто'], [1, 'Один'], [2, 'Два'], [3, 'Три']];
     const formats = [[0, 'Поруч — уголос'], [1, 'На відстані — текстом']];
@@ -465,7 +520,7 @@ const R = {
     const timeSummary = manual ? 'налаштовано вручну' : 'за темпом';
     return `<div class="settings lobby-settings">
       ${group('Рубрики номера', `${enabled} / ${groups.length} увімкнено`,
-        `<div class="chips">${groups.map(([k, l]) => chip(k, l)).join('')}</div>`)}
+        `<div class="chips${rounds === 0 ? ' rounds-disabled' : ''}">${groups.map(([k, l]) => chip(k, l)).join('')}</div>`)}
       ${group('Рубрик за партію', label(roundCounts, rounds),
         `<div class="chips">${pick('rounds', rounds, roundCounts)}</div>
         <p class="fine">${rounds === 0 ? 'Лише імена, допит і голосування.' : rounds === 1 ? 'Одна рубрика — перед голосуванням.' : `Перша — після імен, ${rounds === 2 ? 'друга' : 'решта'} — перед голосуванням.`} Рубрики обираються випадково з увімкнених.</p>`)}
@@ -579,13 +634,18 @@ const R = {
   front(st, meId) {
     const e = st.end, spyWon = e.winner === 'spy', spies = e.spyIds.map(id => R.P(st, id)), multi = spies.length > 1;
     const me = meId && st.me, iWon = me ? (me.isSpy ? spyWon : !spyWon) : null;
+    const reason = e.reason === 'survived' ? `${multi ? 'Хтось зі шпигунів' : 'Шпигун'} вцілів ${afterVotes(st.voteNo || 2)}` : REASON[e.reason] || '';
     const [w1, w2] = spyWon ? (multi ? ['Шпигуни', 'втекли!'] : ['Шпигун', 'утік!']) : (multi ? ['Шпигунів', 'викрито!'] : ['Шпигуна', 'викрито!']);
     const by = e.guessBy ? esc(dn(R.P(st, e.guessBy))) : '';
+    // усі здогадки партії; пропущений пізніше шанс не стирає попередніх спроб
+    const log = e.guesses || [];
+    const guessLine = g => `${multi ? `${esc(dn(R.P(st, g.by)))}: ` : ''}«${esc(g.text)}» <i>— мирні: так ${g.yes}, ні ${g.no}</i>`;
     const facts = [
       [multi ? 'Шпигуни' : 'Шпигун', spies.map(x => `<b>${esc(x.char || x.name)}</b>${x.char ? ` <i>(${esc(x.name)})</i>` : ''}`).join(', ')],
       ['Локація', `<b>${esc(e.location)}</b>`],
       ['Тема', esc(st.theme)],
-      ['Здогадка', e.guess ? `${by && multi ? `${by}: ` : ''}«${esc(e.guess)}»${e.tally ? ` <i>— мирні: так ${e.tally.yes}, ні ${e.tally.no}</i>` : ''}` : '<i>не називав</i>'],
+      log.length ? [log.length > 1 ? 'Здогадки' : 'Здогадка', log.map(guessLine).join('<br>')]
+        : ['Здогадка', e.guess ? `${by && multi ? `${by}: ` : ''}«${esc(e.guess)}»${e.tally ? ` <i>— мирні: так ${e.tally.yes}, ні ${e.tally.no}</i>` : ''}` : '<i>не називав</i>'],
     ];
     return `<article class="front ${spyWon ? 'spywon' : ''}">
       <div class="front-mast"><span class="fm-strip"><span>Спецвипуск</span><span>Вихід ${esc(st.code)}</span></span>
@@ -593,7 +653,7 @@ const R = {
       <div class="np-bar"><span>Спецвипуск</span><span>❦ Вихід ${esc(st.code)} ❦</span><span>Справу закрито</span></div>
       <div class="flashrow"><span class="flash ${iWon === false ? 'lose' : ''}">${iWon == null ? 'Блискавка!' : iWon ? 'Ти переміг!' : 'Цього разу — поразка'}</span><span class="hatch"></span></div>
       <h1 class="front-h"><span>${w1}</span>${ransom(w2, 36)}</h1>
-      <p class="deck">${esc(REASON[e.reason] || '')}</p>
+      <p class="deck">${esc(reason)}</p>
       <div class="front-body">
         <div class="figs">${spies.map(x => `<figure class="fig"><div class="photo">${classicPortrait(st, x)}</div>
           <span class="stamp">${spyWon ? 'На волі' : 'Викрито'}</span><figcaption>Фото редакції</figcaption></figure>`).join('')}</div>

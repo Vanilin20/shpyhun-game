@@ -1095,6 +1095,10 @@ body:not(.tv).r8-rp .r-paper.crumple{width:100% !important;margin-inline:0 !impo
 }
 .r8-rp .r8-arrest-docket.r8-with-portraits{grid-template-columns:minmax(0,.95fr) minmax(0,1.05fr);align-items:center}
 .r8-rp .r8-arrest-docket .r-paper{width:auto !important;margin:0 !important;align-self:stretch;padding:11px !important}
+.r-arrest-votes{display:grid;gap:16px}
+.r-stage-times{margin:8px 0 0;font-size:14px}
+.r-stage-times>div{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;padding:3px 0;border-bottom:1px dotted currentColor}
+.r-stage-times dd{margin:0;white-space:nowrap;font-variant-numeric:tabular-nums}
 .r8-rp .r8-arrest-docket .r-narr{line-height:1.45;font-size:15px !important}
 .r8-rp .r8-arrest-docket .r8-line{display:block;padding:6px 0;border-bottom:1px solid #98745172}
 .r8-rp .r8-arrest-docket .r8-line:last-child{border-bottom:0}

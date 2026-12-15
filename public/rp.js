@@ -13,15 +13,12 @@ const RP = (() => {
     listen: 'Слухайте, хто справді знає місце.',
     read: 'Читайте, хто справді знає місце.',
     chat: 'Розмова — у чаті.',
-    noteTown: 'Хто говорить так, наче не знає місця?',
-    noteKiller: 'Що ти вже зрозумів про місце?',
     vote: 'Шукай того, хто не знав місця.',
   };
   const REASON = {
     caught: 'Убивцю заарештовано, а місце він не назвав.',
     wrong: 'Убивця назвав не те місце.',
     guessed: 'Убивця вгадав місце.',
-    survived: 'Убивця вцілів після обох арештів.',
     fewLeft: 'Мирних лишилося надто мало.',
   };
   // коли вбивць кілька (як шпигунів у класиці: з 7 гравців двоє, з 9 — троє)
@@ -29,11 +26,13 @@ const RP = (() => {
     caught: 'Усіх убивць заарештовано, а місце вони не назвали.',
     wrong: 'Убивці так і не згадали місце.',
     guessed: 'Один із убивць згадав місце.',
-    survived: 'Хтось із убивць вцілів після трьох арештів.',
     fewLeft: 'Мирних лишилося надто мало.',
   };
   const many = s => (s.spies || 1) > 1;
-  const reasonOf = (s, r) => ((many(s) ? REASON_N : REASON)[r] || '');
+  const reasonOf = (s, r) => r === 'survived'
+    ? `${many(s) ? 'Хтось із убивць' : 'Убивця'} вцілів ${afterVotes(s.voteNo || 2)}.`
+    : (many(s) ? REASON_N : REASON)[r] || '';
+  const hostName = s => s.hostId ? Pl(s, s.hostId).name : 'ведучий на великому екрані';
   // спільники вбивці: ролі (й імена, коли вже назвались)
   const partnersOf = m => ((m.rp && m.rp.partners) || []).map(x => x.role + (x.name ? ` (${x.name})` : '')).join(', ');
 
@@ -115,11 +114,12 @@ const RP = (() => {
   const isSpeaking = s => s.phase === 'rpExtra' || (s.phase === 'rpScene' && s.stage === 'talk');
   function runTurnAction(button, send, s, action) {
     const extra = {};
-    if (isSpeaking(s)) {
-      if (!s.turnId) return;
-      extra.turnId = s.turnId;
+    if (isSpeaking(s) && !s.turnId) return;
+    if (s.turnId) extra.turnId = s.turnId;
+    if (action === 'next') {
+      Object.assign(extra, { ph: s.phase, stg: s.stage || '' });
+      if (s.turnId) extra.idx = s.idx;
     }
-    if (action === 'next') Object.assign(extra, { ph: s.phase, stg: s.stage || '' });
     if (action === 'rpDone') extra.idx = s.idx;
     return runAction(button, send, action, extra);
   }
@@ -186,6 +186,9 @@ const RP = (() => {
   const phoneControls = (s, action) => s.amHost || action ? foot(`<div class="r-turn-actions">${timerControls(s, 'data-rp')}${action}</div>`) : '';
   const out = m => m.alive ? '' : `<div class="r-center r8-status">${dymo('тебе заарештовано — слухай далі', 'blk', '--r:1deg')}</div>`;
   const doneOf = (s, ids) => { const d = new Set(s.done || []); return `${ids.filter(id => d.has(id)).length} / ${ids.length}`; };
+  const presentIds = s => s.players.filter(p => !p.left).map(p => p.id);
+  const voteProgress = s => doneOf(s, R.voters(s).map(p => p.id));
+  const voteRounds = r => r.first && r.revote ? [['Перший тур', r.first], ['Переголосування', r.revote]] : [['Голоси', r]];
 
   function idCard(s, m) {
     const killer = m.isSpy;
@@ -206,7 +209,7 @@ const RP = (() => {
   // екран гри на телефоні: сторінка фази + посилання внизу
   const phone = (s, m) => phoneBody(s, m) + pageLinks(s);
   function phoneBody(s, m) {
-    const rp = s.rp, cur = s.order ? s.order[s.idx] : null, n = s.players.length;
+    const rp = s.rp, cur = s.order ? s.order[s.idx] : null, ids = presentIds(s), n = ids.length;
     const caseL = `Справа «${esc(rp.title)}»`;
     switch (s.phase) {
       case 'rpIntro':
@@ -216,7 +219,7 @@ const RP = (() => {
       case 'roles': {
         if (step.game !== s.game) step = { game: s.game, dossier: false };
         if (m.mine) return `${hud(caseL, '')}${dossierCover(idCard(s, m))}<div class="r-grow"></div>
-          ${foot(`<div class="r-mono">Прочитали: ${doneOf(s, s.players.map(p => p.id))}. Чекаємо інших…</div>${hostSkip(s)}`)}`;
+          ${foot(`<div class="r-mono">Прочитали: <span data-rp-ready-count>${doneOf(s, ids)}</span>. Чекаємо інших…</div>${hostSkip(s)}`)}`;
         if (!step.dossier) return `${hud(caseL, `${n} гравців`, { tools: false })}${dossierCover(idCard(s, m))}
           ${foot(`<div class="r-mono">Тримай телефон так, щоб ніхто не бачив.</div>${btn("Запам'ятав", 'data-rp="dossier-step"')}`)}`;
         return `${hud('Досьє', '', { tools: false })}${dossierCover(dossierCard(m, s))}<div class="r-grow"></div>
@@ -225,9 +228,9 @@ const RP = (() => {
       case 'names': {
         const head = hud(`Імена · ${Math.min(s.idx + 1, s.order.length)} / ${s.order.length}`, '');
         if (cur === m.id) return `${head}${ransom('Імена', 34, 'margin-top:8px')}
-          ${paper('tack', `<div class="r-narr">Ти — <b>${esc(m.rp.role)}</b>. Як звати твого персонажа?</div>`, { r: -1, st: 'margin-top:10px' })}
-          <div class="r-hint r-name-tip">${m.isSpy ? `Ти убивця. Подивись, як назвалися інші, і вигадай ім'я, що пасує до теми «${esc(s.theme)}».` : 'Натякни, що знаєш місце, але так, щоб убивця не здогадався.'}</div>
-          <input class="r-input" id="txt" maxlength="40" placeholder="${esc(egName('name'))}" autocomplete="off">
+          ${paper('tack', '<div class="r-narr">Як звати твого персонажа?</div>', { r: -1, st: 'margin-top:10px' })}
+          <div class="r-hint r-name-tip">Вигадай ім’я, що пасує до теми «${esc(s.theme)}».</div>
+          <input class="r-input" id="txt" maxlength="${s.maxLen.name}" placeholder="${esc(egName('name'))}" autocomplete="off">
           ${btn('Готово', 'id="send"')}${nameQueue(s, m)}${foot('')}`;
         return `${head}${ransom('Імена', 30, 'margin-top:8px')}${nameQueue(s, m)}${foot(hostSkip(s, 'Наступний хід →'))}`;
       }
@@ -247,8 +250,9 @@ const RP = (() => {
             <div class="r-hint">${me ? `Спершу постав питання${remote(s) ? ' в чаті' : ''}.` : `${sc.after.by ? `${esc(roleOf(s, sc.after.by))} ставить питання.` : 'Уточнення.'} ${remote(s) ? 'Відповідь — у чаті.' : 'Слухайте відповідь.'}`}</div>
             ${phoneControls(s, me ? btn('Питання поставлено', 'data-rp="asked" data-wait disabled') : hostSkip(s, 'Далі →', true))}`;
         } else if (remote(s)) {
-          if (mine && !sc.text) tail = `<textarea class="r-input r-story-input" id="rptxt" rows="6" placeholder="Напиши розповідь…" aria-label="Твоя розповідь"></textarea>
-            <div class="r-hint">Напиши розповідь, а тоді натисни «Готово».</div>
+          const max = s.maxLen.rpText;
+          if (mine && !sc.text) tail = `<textarea class="r-input r-story-input" id="rptxt" maxlength="${max}" rows="6" placeholder="Напиши розповідь…" aria-label="Твоя розповідь" aria-describedby="rpTextLimit"></textarea>
+            <div class="r-hint" id="rpTextLimit">До ${max} символів. Потім натисни «Готово».</div>
             ${phoneControls(s, btn('Готово', 'id="rpsend"'))}`;
           else tail = `${sc.text ? storyPaper(sc.text) : ''}<div class="r-hint">${sc.text ? (mine ? 'Усі читають…' : TXT.read) : `${esc(roleOf(s, cur))} пише розповідь…`}</div>
             ${phoneControls(s, hostSkip(s, 'Далі →'))}`;
@@ -271,9 +275,9 @@ const RP = (() => {
           <div class="r-hint r-center">${remote(s) ? `${TXT.chat} ` : ''}${TXT.vote}</div>
           ${s.amHost ? phoneControls(s, btn('До голосування', 'data-rp="next"')) : ''}`;
       case 'vote': {
-        const head = hud('Арешт', `голосів: ${doneOf(s, s.players.filter(p => p.alive).map(p => p.id))}`);
-        if (!m.alive) return `${head}${notice(s)}<section class="r8-witness">${ransom('Арешт', 34, 'margin-top:8px')}<img class="r8-witness-mark" src="${A}fingerprint.webp" alt="">${out(m)}<div class="r-hint r-center">Інші голосують…</div></section>${foot(hostSkip(s))}`;
-        const cands = s.players.filter(p => p.alive && p.id !== m.id && (!s.cands || s.cands.includes(p.id)));
+        const head = hud('Арешт', `голосів: ${voteProgress(s)}`);
+        const cands = R.candidates(s).filter(p => p.id !== m.id);
+        if (!m.alive || !cands.length) return `${head}${notice(s)}<section class="r8-witness">${ransom('Арешт', 34, 'margin-top:8px')}<img class="r8-witness-mark" src="${A}fingerprint.webp" alt="">${out(m)}<div class="r-hint r-center">Голосують інші…</div></section>${foot(hostSkip(s))}`;
         return `${head}${notice(s)}${ransom('Кого арештувати?', 27, 'margin-top:4px')}
           <div class="r-hint r-center" style="margin-top:-4px">${TXT.vote}${s.need > 1 ? ' Цього разу арештують двох, за кого найбільше голосів.' : ''}</div>
           <div class="r-mono r-center">${m.vote ? `Твій голос: ${esc(dn(Pl(s, m.vote)))}. Можна змінити.` : 'Торкнись фото того, кого арештувати.'}</div>
@@ -282,25 +286,31 @@ const RP = (() => {
       }
       case 'voteResult': {
         const r = s.res || {}, outs = r.outs || [];
-        const counts = Object.entries(r.counts || {}).filter(([, c]) => c).sort((a, b) => b[1] - a[1]);
-        return `${hud('Арешт', '')}${ransom(outs.length ? 'Арештовано' : 'Нікого', 32, 'margin-top:6px')}<section class="r8-arrest-docket${outs.length ? ' r8-with-portraits' : ''}">${outs.length ? `<div class="r8-arrest-portraits">${outs.map((id, i) => `<div class="r-pw">${pola(s, id, { w: 150, h: 120, r: tilt(i), meId: m.id })}</div>`).join('')}
-          <div class="r-center" style="margin-top:12px">${outs.map(id => dymo(roleOf(s, id), 'blk')).join(' ')}</div></div>` : ''}${paper('crumple', `<div class="r-narr" style="font-size:16px">${counts.length ? counts.map(([id, c]) => `<span class="r8-line"><span class="r8-who">${esc(Pl(s, id).char || Pl(s, id).name)}</span> <span class="r8-n">— ${c}</span></span>`).join('') : 'Голосів не було.'}</div>`, { r: -1.5, label: 'голоси', st: 'margin-top:14px;width:70%' })}</section>
+        const votes = voteRounds(r).map(([title, round]) => {
+          const counts = Object.entries(round.counts || {}).filter(([, c]) => c).sort((a, b) => b[1] - a[1]);
+          const lines = counts.map(([id, c]) => `<span class="r8-line"><span class="r8-who">${esc(dn(Pl(s, id)))}</span> <span class="r8-n">— ${c}</span></span>`).join('');
+          return paper('crumple', `<div class="r-narr" style="font-size:16px">${lines || 'Голосів не було.'}</div>`, { r: -1.5, label: title, st: 'margin-top:14px;width:70%' });
+        }).join('');
+        return `${hud('Арешт', '')}${ransom(outs.length ? 'Арештовано' : 'Нікого', 32, 'margin-top:6px')}${R.autoExpulsion(s, 'r-hint r-center')}<section class="r8-arrest-docket${outs.length ? ' r8-with-portraits' : ''}">${outs.length ? `<div class="r8-arrest-portraits">${outs.map((id, i) => `<div class="r-pw">${pola(s, id, { w: 150, h: 120, r: tilt(i), meId: m.id })}</div>`).join('')}
+          <div class="r-center" style="margin-top:12px">${outs.map(id => dymo(roleOf(s, id), 'blk')).join(' ')}</div></div>` : ''}<div class="r-arrest-votes">${votes}</div></section>
           ${foot(`<div class="r-hint" style="margin-bottom:14px">Хто це насправді — стане відомо далі.</div>${s.amHost ? btn('Далі', 'data-rp="next"') : ''}`)}`;
       }
       case 'guess':
         if (m.canGuess) return `${hud('Шанс убивці', '')}${ransom('Твій шанс', 34, 'margin-top:8px')}${arrestedPhotos(s)}
-          ${paper('tack', `<div class="r-narr">Назви місце, де це сталося. Вгадаєш — перемога${many(s) ? ' для всіх убивць' : ''}. Помилишся — ${m.partnerIn ? 'вибуваєш ти, а напарник грає далі' : 'програш'}.${m.alive ? ' Можна не ризикувати й грати далі.' : ''}</div>`, { r: -1, st: 'margin-top:10px' })}
-          <input class="r-input" id="txt" maxlength="60" placeholder="Місце…" autocomplete="off">
+          ${paper('tack', `<div class="r-narr">Назви місце, де це сталося. Вгадаєш — перемога${many(s) ? ' для всіх убивць' : ''}. Помилишся — ${m.partnerIn ? 'вибуваєш' : 'програш'}. Можна не ризикувати.</div>`, { r: -1, st: 'margin-top:10px' })}
+          <input class="r-input" id="txt" maxlength="${s.maxLen.guess}" placeholder="Місце…" autocomplete="off">
           ${btn('Ризикнути', 'id="send"')}<button class="r-link" data-rp="skip">Не ризикувати</button>${foot('')}`;
-        if (m.isSpy) return `${hud('Шанс убивці', '')}${arrestedPhotos(s)}<div class="r-hint r-center">${m.guessed ? `Твоя здогадка: «${esc(m.guessed)}».` : 'Чекаємо…'}</div>`;
+        if (m.isSpy) return `${hud('Шанс убивці', '')}${arrestedPhotos(s)}<div class="r-hint r-center">${m.guessed ? `Твоя здогадка: «${esc(m.guessed)}».` : m.skipped ? 'Твоє рішення: не ризикувати.' : 'Чекаємо…'}</div>`;
         return `${hud('Шанс убивці', '')}${out(m)}${ransom('Тиша', 40, 'margin-top:12px')}${arrestedPhotos(s)}<div class="r-hint r-center">${many(s) ? 'Убивці вирішують' : 'Убивця вирішує'}, чи називати місце…</div>${foot(hostSkip(s))}`;
-      case 'verdict':
-        if (m.isSpy) return `${hud('Здогадка', '')}<div class="r-grow"></div><div class="r-hint r-center">${s.guessBy === m.id ? 'Ти сказав' : 'Напарник сказав'} «${esc(s.guess)}». Мирні вирішують…</div>${foot('')}`;
-        if (m.verdict !== null) return `${hud('Здогадка', '')}<div class="r-grow"></div><div class="r-hint r-center">Твоє рішення: ${m.verdict ? 'зарахувати' : 'не зараховувати'}. Чекаємо інших…</div>${foot('')}`;
+      case 'verdict': {
+        const author = esc(dn(Pl(s, s.guessBy)));
+        if (m.isSpy) return `${hud('Здогадка', '')}<div class="r-grow"></div><div class="r-hint r-center">${s.guessBy === m.id ? 'Твоя здогадка' : author}: «${esc(s.guess)}». Мирні вирішують…</div>${foot('')}`;
+        if (m.verdict != null) return `${hud('Здогадка', '')}<div class="r-grow"></div><div class="r-hint r-center">${author}: «${esc(s.guess)}». Твоє рішення: ${m.verdict ? 'зарахувати' : 'не зараховувати'}. Чекаємо інших…</div>${foot('')}`;
         return `${hud('Здогадка', '')}${ransom('Убивця каже', 30, 'margin-top:8px')}
-          ${paper('tack', `<div class="r-narr" style="font-size:24px;text-align:center">«${esc(s.guess)}»</div><div class="r-remind">Правильне місце: ${esc(m.location)}</div>`, { r: -1, st: 'margin-top:12px' })}
+          ${paper('tack', `<div class="r-narr" style="font-size:24px;text-align:center">${author}: «${esc(s.guess)}»</div><div class="r-remind">Правильне місце: ${esc(m.location)}</div>`, { r: -1, st: 'margin-top:12px' })}
           <div class="r-hint r-center" style="margin-top:6px">Чесно: це те саме місце?</div><div class="r-grow"></div>
           ${foot(`<div class="r-btns2">${btn('Так', 'data-verdict="1"')}${btn('Ні', 'data-verdict="0"')}</div>`)}`;
+      }
       case 'end': {
         const e = s.end, spyWon = e.winner === 'spy', iWon = m.isSpy ? spyWon : !spyWon, ks = e.spyIds, mk = ks.length > 1;
         return `${hud(esc(e.location), '', { tools: false })}${ransom('Справу закрито', 28, 'margin-top:2px')}
@@ -309,7 +319,7 @@ const RP = (() => {
             </div></section>
           ${paper('tall', `<div class="r-typed">${dropcap(rp.plan)}</div><div class="r-remind">${endExplanation(s, e)}</div>`, { r: -1, label: 'як було задумано', st: 'margin-top:8px' })}
           ${records(s)}
-          ${foot(s.amHost ? `${btn('Нова справа', 'data-rp="start"')}<button class="r-ticket" data-rp="lobby">У лобі</button>` : `<div class="r-mono">Нову справу почне ${esc(Pl(s, s.hostId).name)}.</div>`)}`;
+          ${foot(s.amHost ? `${btn('Нова справа', 'data-rp="start"')}<button class="r-ticket" data-rp="lobby">У лобі</button>` : `<div class="r-mono">${s.screenHost ? 'Веде екран. Чекаємо на нову справу.' : `Нову справу почне ${esc(hostName(s))}.`}</div>`)}`;
       }
     }
     return `${hud(caseL, '')}<div class="r-hint">Чекаємо…</div>`;
@@ -340,10 +350,10 @@ const RP = (() => {
   const discussText = 'Коротко, всі разом: кого ви підозрюєте і чому? Потім — арешт.';
   const discussPrompt = () => paper('kraft', `<div class="r-narr">«${discussText}»</div>`, { label: 'ведучий' });
   function tv(s) {
-    const rp = s.rp, cur = s.order ? s.order[s.idx] : null, n = s.players.length;
+    const rp = s.rp, cur = s.order ? s.order[s.idx] : null;
     const H = (l, r, rec) => `<div class="r-hud"><span>${rec ? '<span class="r-rec"></span>' : ''}<b>Справа «${esc(rp.title)}»</b> · тема: ${esc(s.theme)}</span><span class="r-tools"><span>${r || l}</span>${pausedLabel(s.paused)}${clock()}</span>${tvHomeLink}</div>`;
     const skip = (label = 'Далі без них →', wait = false) => s.amHost ? `<div class="r-actions">${btn(label, `data-host="next"${wait ? ' data-wait disabled' : ''}`)}</div>` : '';
-    const ids = s.players.filter(p => !p.left).map(p => p.id), done = new Set(s.done || []);
+    const ids = presentIds(s), done = new Set(s.done || []);
     const tvWall = ({ only = ids, height = only.length > 8 ? 68 : 98, mark = false, roles = false, cross = [] } = {}) => {
       const columns = Math.min(6, Math.max(4, Math.ceil(only.length / 2)));
       return `<div class="r-wall r-tv-roster" style="--c:${columns}">${only.map((id, i) => `<div class="r-pw">
@@ -360,7 +370,7 @@ const RP = (() => {
           <p class="r-hint r-center">Прочитайте вголос, щоб чули всі.</p></div>`,
           s.amHost ? btn('Роздати посвідчення', 'data-host="next"') : '');
       case 'roles':
-        return tvPage(H('Посвідчення', `прочитали ${done.size} / ${n}`), `${ransom('Посвідчення', 56)}
+        return tvPage(H('Посвідчення', `прочитали ${doneOf(s, ids)}`), `${ransom('Посвідчення', 56)}
           <p class="r-hint r-tv-tip">Прочитайте посвідчення й досьє на телефонах. Не показуйте сусідам.</p>${tvWall({ mark: true })}`,
           s.amHost ? btn('Далі без них →', 'data-host="next"') : '');
       case 'names':
@@ -402,20 +412,22 @@ const RP = (() => {
           ${remote(s) ? chatFeed(s, 6) : ''}${tvWall({ roles: true, height: remote(s) ? 44 : 58, only: ids.filter(id => Pl(s, id).alive) })}`,
           timerControls(s, 'data-host') + (s.amHost ? btn('До голосування', 'data-host="next"') : ''));
       case 'vote': {
-        const candidates = s.players.filter(p => p.alive && (!s.cands || s.cands.includes(p.id))).map(p => p.id);
-        return tvPage(H('Арешт', `голосів: ${doneOf(s, s.players.filter(p => p.alive).map(p => p.id))}`),
+        const candidates = R.candidates(s).map(p => p.id);
+        return tvPage(H('Арешт', `голосів: ${voteProgress(s)}`),
           `${ransom('Кого арештувати?', 46)}${notice(s)}
           <p class="r-hint r-tv-tip">${TXT.vote}${s.need > 1 ? ' Цього разу арештують двох.' : ''} Голосуйте на телефонах.</p>
           ${tvWall({ mark: true, roles: true, only: candidates })}`,
           s.amHost ? btn('Далі без них →', 'data-host="next"') : '');
       }
       case 'voteResult': {
-        const outs = (s.res && s.res.outs) || [];
+        const r = s.res || {}, outs = r.outs || [];
+        const votes = r.counts ? voteRounds(r).map(([title, round]) => `<h2>${title}</h2>${r.first && r.revote ? R.bars(s, { round, hideZero: true }) || '<p>Голосів не було.</p>' : R.bars(s)}`).join('') : '';
         return tvPage(H('Арешт'),
           `${ransom(outs.length ? 'Арештовано' : 'Нікого не арештували', 46)}
+          ${R.autoExpulsion(s, 'r-hint r-tv-tip')}
           <p class="r-hint r-tv-tip">Хто це насправді — стане відомо далі.</p>
           <div class="r-tv-columns r-tv-tally">${tvWall({ roles: true, cross: outs, height: 56 })}
-            ${s.res?.counts ? `<section class="r-record"><h2>Голоси</h2>${R.bars(s)}</section>` : ''}
+            ${votes ? `<section class="r-record">${votes}</section>` : ''}
           </div>`,
           s.amHost ? btn('Далі', 'data-host="next"') : '');
       }
@@ -426,7 +438,7 @@ const RP = (() => {
           s.amHost ? btn('Далі без них →', 'data-host="next"') : '');
       case 'verdict':
         return `${H('Здогадка')}${ransom('Убивця каже', 56, 'position:absolute;left:0;right:0;top:120px')}
-          ${paper('tack', `<div class="r-narr" style="font-size:40px;text-align:center">«${esc(s.guess)}»</div>`, { r: -1, st: 'position:absolute;left:340px;top:230px;width:600px' })}
+          ${paper('tack', `<div class="r-narr" style="font-size:40px;text-align:center">${esc(dn(Pl(s, s.guessBy)))}: «${esc(s.guess)}»</div>`, { r: -1, st: 'position:absolute;left:340px;top:230px;width:600px' })}
           <div class="r-abs r-hint" style="left:0;right:0;top:470px;text-align:center">Мирні вирішують на телефонах, чи це те саме місце.</div>`;
       case 'end': {
         const e = s.end, spyWon = e.winner === 'spy', ks = e.spyIds, mk = ks.length > 1;
@@ -440,9 +452,12 @@ const RP = (() => {
     return H('');
   }
   const endTag = (spyWon, mk) => (mk ? (spyWon ? 'убивці втекли' : 'убивць викрито') : (spyWon ? 'убивця втік' : 'убивцю викрито'));
-  // остання здогадка й хто її назвав (якщо вбивць кілька)
   function endExplanation(s, e) {
     const reason = esc(reasonOf(s, e.reason));
+    if (e.guesses?.length) {
+      const lines = e.guesses.map(g => `${many(s) ? `${esc(roleOf(s, g.by))}: ` : ''}«${esc(g.text)}» — ${g.ok ? 'зараховано' : 'не зараховано'} (за: ${esc(g.yes)}, проти: ${esc(g.no)}).`);
+      return [reason, ...lines].filter(Boolean).join('<br>');
+    }
     if (!e.guess) return reason || (many(s) ? 'Убивці місце не називали.' : 'Убивця місце не називав.');
     const by = e.guessBy && many(s) ? ` (${esc(roleOf(s, e.guessBy))})` : '';
     const result = e.reason === 'guessed' ? 'Вгадав.' : 'Не вгадав.';
@@ -593,7 +608,7 @@ const RP = (() => {
     }
     if (s.phase === 'end' && el.dataset.phase !== 'end') el.classList.remove('open');
     el.dataset.phase = s.phase;
-    el.querySelector('textarea').placeholder = m.isSpy ? TXT.noteKiller : TXT.noteTown;
+    el.querySelector('textarea').placeholder = 'Що ти вже зрозумів про місце?';
     peek(el);
   }
   const peek = el => { const t = el.querySelector('textarea').value.trim().split('\n').pop(); el.querySelector('.nt span').textContent = t || 'нотатки…'; };
@@ -609,7 +624,11 @@ const RP = (() => {
     mount(o);
     bindCovers(o, hold);
     o.querySelector('.r-cover').focus();
-    const close = () => { o.remove(); opener.focus(); };
+    const close = () => {
+      o.remove();
+      const button = opener.isConnected ? opener : $('#main [data-rp="dossier"]');
+      button?.focus({ preventScroll: true });
+    };
     o.querySelector('[data-x]').onclick = close;
     o.querySelector('[data-leave]').onclick = () => { close(); leave(); };
     o.onclick = e => { if (e.target === o) close(); };
@@ -622,7 +641,7 @@ const RP = (() => {
     ['fingerprint', 'Хто що знає', 'Мирні знають тему й місце, убивця — лише тему. 4–6 гравців — один убивця, 7–8 — двоє, 9–12 — троє.'],
     ['stamp', 'Посвідчення', 'Кожен отримує роль і таємне досьє. Тримай телефон так, щоб ніхто не бачив.'],
     ['magnifier-hand', 'Сцени', 'Ведучий кличе на розповідь. Говори так, щоб свої впізнали місце, а убивця — ні.'],
-    ['handprint', 'Арешт', 'Обговорення й голосування. Після арешту убивця може назвати місце: вгадав — перемога, помилився — програш. Далі додатковий раунд і фінал «як було задумано».'],
+    ['handprint', 'Арешт', 'Обговорення й голосування. Після арешту кожен убивця може назвати місце: вгадав — його команда перемогла, помилився — вибуває. Далі додатковий раунд або фінал «як було задумано».'],
   ];
   const FLOW = 'Зачин → посвідчення → імена → сцени → обговорення → голосування → шанс убивці → додатковий раунд → «як було задумано»';
   const rulesCards = (head = true) => `<section class="r-rules" aria-label="Правила справи">
@@ -756,6 +775,10 @@ const RP = (() => {
     const paces = [[0.67, 'Швидко'], [1, 'Звичайно'], [1.5, 'Повільно']];
     const formats = [[0, 'Поруч — уголос'], [1, 'На відстані — текстом']];
     const pace = paces.find(([value]) => value === s.settings.pace) || paces[1];
+    const times = [['rpIntro', 'Зачин'], ['rpRoles', 'Посвідчення і досьє'], ['nameTurn', 'Ім’я персонажа'],
+      ['rpTalk', 'Окрема розповідь'], ['rpGroupTalk', 'Групова сцена (на мовця)'], ['rpAfter', 'Уточнення'],
+      ['rpDiscuss', 'Обговорення'], ['vote', 'Голосування'], ['guess', 'Шанс убивці'],
+      ['verdict', 'Оцінка здогадки'], ['rpExtra', 'Додатковий раунд (на мовця)']];
     return `<details class="r-record r-lobby-setting">
       <summary><span>Темп</span><small class="r-pace-current">${pace[1]}</small></summary>
       <div class="r-pace">${paces.map(([value, label]) => `<button class="r-ticket" aria-pressed="${pace[0] === value}" ${s.amHost ? `data-pace="${value}"` : 'disabled'}>${label}</button>`).join('')}</div>
@@ -765,6 +788,9 @@ const RP = (() => {
       <div class="r-pace">${formats.map(([value, label]) => `<button class="r-ticket" aria-pressed="${(remote(s) ? 1 : 0) === value}" ${s.amHost ? `data-remote="${value}"` : 'disabled'}>${label}</button>`).join('')}</div>
       ${remote(s) ? '<p class="r-hint r-format-note">Розповіді в сценах пишуться в грі, а для розмов є чат. Голос — за бажанням у Discord чи Telegram.</p>' : ''}
     </details>
+    ${s.rpTimes ? `<details class="r-record r-lobby-setting" data-setting-group="Час на кожен етап"><summary>Час на кожен етап</summary>
+      <dl class="r-stage-times">${times.map(([key, label]) => `<div><dt>${label}</dt><dd>${fmtSec(s.rpTimes[key])}</dd></div>`).join('')}</dl>
+    </details>` : ''}
     <details class="r-record r-lobby-setting r-lobby-rules"><summary>Правила гри</summary>
       ${rulesText()}
     </details>`;
@@ -794,8 +820,8 @@ const RP = (() => {
   }
   function updateLobby(root, s, m) {
     const wall = root.querySelector('.r-lobby-wall');
-    const hostName = root.querySelector('[data-r-evid-host]'), host = s.players.find(p => p.id === s.hostId);
-    if (hostName && host && hostName.textContent !== host.name) hostName.textContent = host.name;
+    const hostLabel = root.querySelector('[data-r-evid-host]'), host = s.players.find(p => p.id === s.hostId);
+    if (hostLabel && host && hostLabel.textContent !== host.name) hostLabel.textContent = host.name;
     const key = JSON.stringify(s.players.map(p => [p.id, p.name, p.online]));
     let rebind = false;
     if (key !== wall.dataset.rosterKey) {
@@ -836,7 +862,7 @@ const RP = (() => {
         start.firstElementChild.textContent = `Відкрити справу · ${onlineCount(s)}`;
       }
       const host = root.querySelector('[data-r-lobby-waiting]');
-      if (host) host.textContent = Pl(s, s.hostId).name;
+      if (host) host.textContent = hostName(s);
     }
     syncLobbySilhouettes(root, s.players);
     const scores = root.querySelector('[data-r-lobby-scores]');
@@ -871,7 +897,7 @@ const RP = (() => {
           <div class="r-evid-note"><div class="r-lqr">${qr}</div></div>
         </div>
         <div class="r-evid-copy">
-          <p class="r-evid-cap"><strong>Скануйте, щоб увійти</strong><span>Або введіть код справи в грі.</span></p>
+          <p class="r-evid-cap"><strong>Скануйте, щоб увійти</strong><span>Або введіть код справи в грі.</span>${s.screenHost ? '<span>Веде екран.</span>' : ''}</p>
           ${actions}
         </div>
       </div>
@@ -882,7 +908,7 @@ const RP = (() => {
       ${notice(s)}
       ${lobbyInvite(s, link)}
       ${lobbyRoster(s, m)}
-      <div class="r-lobby-start">${lobbyStart(s, 'data-rp') || `<div class="r-hint r-center">Чекаємо, поки <b data-r-lobby-waiting>${esc(Pl(s, s.hostId).name)}</b> відкриє справу.</div>`}</div>
+      <div class="r-lobby-start">${lobbyStart(s, 'data-rp') || `<div class="r-hint r-center">${s.screenHost ? 'Чекаємо на відкриття справи.' : `Чекаємо, поки <b data-r-lobby-waiting>${esc(hostName(s))}</b> відкриє справу.`}</div>`}</div>
       ${lobbySettings(s)}
       ${foot(records(s, true))}
       ${pageLinks(s, true)}`;
