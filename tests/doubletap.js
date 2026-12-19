@@ -20,7 +20,14 @@ let bad = 0; const assert = (c, m) => { console.log((c ? 'ok: ' : 'FAIL: ') + m)
   await post(body); await post(body);
   v = await get(room, c.token); assert(v.phase === 'questions', 'після подвійного тапу — допит, а не пропуск: ' + v.phase);
   // другий тап із новою фазою одразу після першого теж ігнорується (кулдаун)
-  await post({ ...body, ph: 'questions', stg: v.stage || '' });
+  const early = await post({ ...body, ph: 'questions', stg: v.stage || '' });
   v = await get(room, c.token); assert(v.phase === 'questions' && v.idx === 0, 'запит одразу після попереднього «Далі» ігнорується (хід не пропущено)');
+  // сервер каже, скільки чекати: клієнт повторює той самий хід, і дотик не губиться
+  assert(early.wait > 0 && early.wait <= 900, 'завчасне «Далі» отримує час очікування: ' + early.wait);
+  const now = { ...body, ph: 'questions', stg: v.stage || '', turnId: v.turnId, idx: v.idx };
+  await sleep(early.wait + 40); await post(now);
+  v = await get(room, c.token); assert(v.idx === 1, 'повтор після очікування завершує саме цей хід: ' + v.idx);
+  await sleep(950); await post(now);
+  v = await get(room, c.token); assert(v.idx === 1, 'ще один повтор старого ходу нічого не пропускає: ' + v.idx);
   process.exit(bad ? 1 : 0);
 })();

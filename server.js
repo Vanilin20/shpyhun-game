@@ -934,7 +934,9 @@ function createRoom(code) {
           // тож другий тап міг пропустити наступний раунд
           if (b.ph) {   // запити з кнопок клієнта несуть фазу, яку бачив ведучий
             if (b.ph !== S.phase || (b.stg || '') !== pubStage()) return {};
-            if (Date.now() - (room.lastNextAt || 0) < 900) return {};
+            // кажемо клієнту, скільки чекати: на повільному зв'язку він повторить саме цей хід, а не загубить дотик
+            const left = 900 - (Date.now() - (room.lastNextAt || 0));
+            if (left > 0) return { wait: left };
           }
           room.lastNextAt = Date.now();
           hostNext(); return {};

@@ -274,13 +274,27 @@ async function postApi(body) {
   } catch (e) { return { error: "Немає зв'язку з сервером. Перевір інтернет." }; }
 }
 
+// Сервер 0,9 с після «Далі» не приймає наступне «Далі» (захист від подвійного тапу). Нова кнопка,
+// що з'явилась на новому екрані, на цей час вимкнена — щоб дотик не зникав мовчки.
+let lastNextAt = 0;
+function coolNext(button) {
+  const left = 950 - (Date.now() - lastNextAt);
+  button.disabled = left > 0;
+  if (left > 0) setTimeout(() => { if (button.isConnected) coolNext(button); }, left);
+}
 // Сервер може проігнорувати «Далі», не змінивши екрана.
 async function runButtonAction(button, send, action, extra) {
   if (button.disabled) return;
   button.disabled = true;
   const started = Date.now();
+  if (action === 'next') lastNextAt = started;
   try {
-    const result = await send(action, extra);
+    let result = await send(action, extra);
+    if (action === 'next' && result && result.wait > 0) {   // зарано: повтор із тим самим етапом і ходом, чужий хід сервер не завершить
+      await new Promise(resolve => setTimeout(resolve, Math.min(900, result.wait) + 40));
+      result = await send(action, extra);
+    }
+    if (action === 'next') lastNextAt = Date.now();
     if (result && !result.error) {
       const cooldown = action === 'next' ? 900 : 700;
       await new Promise(resolve => setTimeout(resolve, Math.max(0, cooldown - (Date.now() - started))));
@@ -295,6 +309,7 @@ function bindHostButtons(root, state, send) {
     // «Далі» несе етап, підетап і хід, які бачив ведучий: сервер не завершить ними наступний хід
     const extra = action === 'next' ? { ph: state.phase, stg: state.stage || '', ...(state.turnId ? { turnId: state.turnId, idx: state.idx } : {}) } : {};
     button.onclick = () => runButtonAction(button, send, action, extra);
+    if (action === 'next') coolNext(button);
   });
 }
 
@@ -683,7 +698,7 @@ const Sound = (() => {
       ctx = new (window.AudioContext || window.webkitAudioContext)();
       // компресор + загальна гучність: на телефоні тихі звуки інакше губляться
       const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -18; comp.knee.value = 12; comp.ratio.value = 4; comp.attack.value = .003; comp.release.value = .15;
-      master = ctx.createGain(); master.gain.value = .35; master.connect(comp); comp.connect(ctx.destination);
+      master = ctx.createGain(); master.gain.value = 1.12; master.connect(comp); comp.connect(ctx.destination);
     } catch (e) { ctx = null; }
   }
   // Android/iOS дозволяють звук лише після жесту — ловимо перший дотик і «відкриваємо» контекст у ньому
@@ -732,23 +747,23 @@ const Sound = (() => {
     toggle() { on = !on; store.set('spy_sound', on); unlock(); if (on) this.test(); return on; },
     test() { this.turn(); setTimeout(() => this.stamp(), 450); },
     // твоя черга: дзвіночок друкарської машинки
-    turn() { play([[880, 0, .5, 'sine', .32], [1318, .14, .6, 'sine', .22]]); },
+    turn() { noise([[0, .08, .5, 2200, 'bandpass', 1]]); play([[2093, .04, .9, 'sine', .6], [4186, .04, .5, 'sine', .18], [2637, .3, .5, 'sine', .25]]); },
     // час вийшов: дзвінок будильника
-    timeUp() { play([[659, 0, .35, 'triangle', .3], [523, .22, .55, 'triangle', .28]]); },
-    tick() {},   // тікання в останні секунди прибрано — дратувало        // останні секунди
-    reveal() { this.paper(); play([[587, .1, .45, 'sine', .22], [880, .22, .6, 'sine', .18]]); },      // розкриття
-    chat() { play([[988, 0, .12, 'sine', .18], [1175, .08, .16, 'sine', .14]]); },
+    timeUp() { const n = []; for (let i = 0; i < 8; i++) n.push([i % 2 ? 1760 : 1480, i * .07, .06, 'square', .18]); n.push([1480, .6, .35, 'square', .18]); play(n); },
+    tick() { noise([[0, .025, .6, 3600, 'bandpass', 2]]); play([[1800, 0, .035, 'square', .14]]); },        // останні секунди
+    reveal() { this.paper(); play([[784, .12, .4, 'triangle', .35], [1175, .22, .6, 'triangle', .3], [1568, .34, .7, 'sine', .25]]); },      // розкриття
+    chat() { noise([[0, .04, .4, 2600, 'bandpass', 2]]); play([[1320, 0, .08, 'sine', .3], [1760, .08, .12, 'sine', .25]]); },
     // шелест сторінки
-    paper() { noise([[0, .16, .22, 2600, 'bandpass', .5], [.08, .2, .16, 1700, 'bandpass', .4]]); },
+    paper() { noise([[0, .14, .55, 3800, 'bandpass', .5], [.06, .2, .45, 2400, 'bandpass', .4], [.18, .14, .35, 5000, 'bandpass', .6]]); },
     // удар печатки: глухий «бух» + клац
-    stamp() { noise([[0, .12, .55, 380, 'lowpass', .8]]); play([[300, 0, .14, 'sine', .4, 120]]); },
+    stamp() { noise([[0, .12, .9, 420, 'lowpass', .8], [0, .04, .6, 1800, 'bandpass', 1]]); play([[520, 0, .14, 'triangle', .7, 160]]); },
     // клавіша друкарської машинки
-    key() { const n = performance.now(); if (n - lastKey < 35) return; lastKey = n; noise([[0, .025, .12, 2200 + Math.random() * 600, 'bandpass', 1.4]]); },
+    key() { const n = performance.now(); if (n - lastKey < 35) return; lastKey = n; noise([[0, .03, .55, 3000 + Math.random() * 900, 'bandpass', 1.4]]); play([[900, 0, .03, 'square', .12]]); },
     // друкарський верстат: ритмічні удари + шелест, наприкінці печатка
-    press() { const p = []; for (let i = 0; i < 3; i++) p.push([i * .18, .09, .45, 420, 'lowpass', .8]); noise(p); this.paper(); setTimeout(() => this.stamp(), 900); },
+    press() { const p = []; for (let i = 0; i < 5; i++) p.push([i * .16, .09, .8, 480, 'lowpass', .8], [i * .16 + .05, .06, .4, 3200, 'bandpass', .8]); noise(p); this.paper(); setTimeout(() => this.stamp(), 900); },
   };
   // друк у полях — клацання машинки
-  // клацання на кожну літеру прибрано — дратувало
+  addEventListener('input', e => { if (e.target.matches && e.target.matches('input:not([type]), input[type=text], textarea') && e.inputType !== 'deleteContentBackward') Sound.key(); }, true);
   return Sound;
 })();
 

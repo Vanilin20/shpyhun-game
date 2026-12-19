@@ -372,14 +372,12 @@ function dossier(secretId = 'dossier-content') {
   const longest = Math.max(...loc.split(/\s+/).map(w => w.length));
   const fs = Math.max(26, Math.min(62, Math.floor(290 / (longest * 0.74))));
   return `<section class="paper dossier clip" aria-label="Твоя роль">
-    <div class="d-secret" id="${secretId}"><div class="d-head"><span class="d-to">Особисто<br>для: ${esc(P(m.id).name)}</span><span class="stamp">Цілком таємно</span></div>
-    <div class="d-grid"><div><span class="lbl">Рубрика</span><span class="d-v">${esc(st.theme)}</span></div>
+    <div class="d-secret" id="${secretId}"><div class="d-head"><span class="stamp">Цілком таємно</span></div>
+    <div class="d-grid"><div><span class="lbl">Тема</span><span class="d-v">${esc(st.theme)}</span></div>
       <div class="r"><span class="lbl">Твоя роль</span><span class="d-v ${spy ? 'spyline' : ''}">${spy ? 'Шпигун' : 'Мирний'}</span></div></div>
-    <div class="d-loc"><span class="lbl">Місце події</span><span class="d-big ${spy ? 'spyline' : ''}" style="font-size:${fs}px">${esc(loc)}</span></div>
+    <div class="d-loc"><span class="lbl">Локація</span><span class="d-big ${spy ? 'spyline' : ''}" style="font-size:${fs}px">${esc(loc)}</span></div>
     ${spy && m.partners.length ? `<div class="d-partner"><span class="lbl">Твій напарник</span><b class="spyline">${m.partners.map(esc).join(', ')}</b></div>` : ''}
-    <p class="d-note">${spy ? `Локацію ${m.partners.length ? 'ви не знаєте' : 'ти не знаєш'}. Вдавай, що знаєш, — і вгадай її.` : st.spies > 1 ? `Серед вас ${st.spies === 3 ? 'ТРИ' : 'ДВА'} шпигуни. Вони знають лише тему й знають одне одного.` : 'Серед вас шпигун. Він знає лише тему.'}</p>
-    ${spy ? `<p class="tip"><b>Порада шпигуну.</b> Слухай натяки й повторюй загальне для теми «${esc(st.theme)}». Не поспішай з деталями — і не мовчи: розмиті відповіді теж підозрілі.</p>`
-      : '<p class="tip"><b>Порада редакції.</b> Відповідай так, щоб свої впізнали місце, а шпигун — ні. Надто точно — видаси локацію, надто розмито — тебе запідозрять.</p>'}</div>
+    <p class="d-note">${spy ? `Локацію ${m.partners.length ? 'ви не знаєте' : 'ти не знаєш'}. Вдавай, що знаєш, — і вгадай її.` : st.spies > 1 ? `Серед вас ${st.spies === 3 ? 'ТРИ' : 'ДВА'} шпигуни. Вони знають лише тему й знають одне одного.` : 'Серед вас шпигун. Він знає лише тему.'}</p></div>
     <button type="button" class="cover" aria-expanded="false" aria-controls="${secretId}"><span class="stamp">Цілком таємно</span><b>Натисни й тримай</b><small>щоб прочитати вирізку</small></button>
   </section>`;
 }
@@ -839,7 +837,7 @@ function render() {
   RP.note(s, m, false);
   $('#codeChip').textContent = s.code;
   $('#top').classList.toggle('ingame', s.phase !== 'lobby');
-  $('#themeChip').textContent = s.theme ? `❧ Рубрика: ${s.theme} ❧` : '❧ Збір товариства ❧';
+  $('#themeChip').textContent = s.theme ? `❧ Тема: ${s.theme} ❧` : '❧ Збір товариства ❧';
   $('#stripL').textContent = PHASE_NAME[s.phase] || 'Вечірній випуск';
   const myChar = P(m.id).char; $('#stripR').textContent = myChar ? 'Ти: ' + myChar : 'Ціна: 1 підозра';
   $('#roleBtn').hidden = ['lobby', 'roles', 'end'].includes(s.phase);
@@ -872,11 +870,13 @@ function render() {
       stars: previousField.id === 'rvtxt' ? [...$('#stars').querySelectorAll('[data-s].on')].at(-1)?.dataset.s : null,
     } : null;
     lastKey = key;
+    // той самий етап і хід (зміна налаштувань, чийсь голос, пауза): оновлюємо без анімації появи
+    const quiet = (phaseKey === lastPhase && inputKey === lastInputKey) || (s.phase === 'lobby' && !!$('#main > .r-lobby'));
     lastInputKey = inputKey;
     const openSettings = phaseKey === lastPhase ? R.openSettings($('#main')) : [];
     const archiveOpen = phaseKey === lastPhase && !!$('#main details.archive[open]');
     if (phaseKey !== lastPhase) { if (lastPhase) s.phase === 'end' ? Sound.press() : REVEAL.includes(s.phase) ? Sound.reveal() : Sound.paper(); lastPhase = phaseKey; }
-    $('#main').innerHTML = `<div class="screen-in page-${s.phase}">${screenHtml()}</div>`;
+    $('#main').innerHTML = `<div class="screen-in${quiet ? ' quiet' : ''} page-${s.phase}">${screenHtml()}</div>`;
     R.restoreSettings($('#main'), openSettings);
     if (archiveOpen && $('#main details.archive')) $('#main details.archive').open = true;
     bind({ focusText: !draft || draft.focused });
@@ -979,9 +979,9 @@ function renderRpLobby() {
     return renderChat();
   }
   lastKey = key; lastPhase = '';
-  const entering = !$('#main > .r-lobby');
+  const entering = !$('#main > .r-lobby, #main > .page-lobby');   // перемикання режиму — теж без анімації появи
   const openSettings = R.openSettings($('#main'));
-  $('#main').innerHTML = `<div class="rpv r-lobby${entering ? ' r-enter' : ''}">${RP.lobby(s, m, shareLink())}</div>`;
+  $('#main').innerHTML = `<div class="rpv r-lobby${entering ? ' r-enter' : ' quiet'}">${RP.lobby(s, m, shareLink())}</div>`;
   R.restoreSettings($('#main'), openSettings);
   bind();
   $('#main').querySelectorAll('[data-rp="start"]').forEach(b => b.onclick = () => RP.runAction(b, api, 'start'));
@@ -1041,6 +1041,7 @@ function bindRp() {
     if (a === 'asked') return RP.runAction(b, api, 'rpAsked', { scene: s.rp.scene.i });
     return RP.runAction(b, api, a);
   });
+  main.querySelectorAll('[data-rp="next"]:not([data-wait])').forEach(coolNext);
   main.querySelectorAll('[data-vote]').forEach(b => b.onclick = () => { Sound.stamp(); buzz(25); api('vote', { target: b.dataset.vote }); });
   main.querySelectorAll('[data-verdict]').forEach(b => b.onclick = () => { Sound.stamp(); return RP.runAction(b, api, 'verdict', { yes: b.dataset.verdict === '1', turnId: s.turnId, guessBy: s.guessBy }); });
   if ($('#leaveBtn')) $('#leaveBtn').onclick = leave;

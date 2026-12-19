@@ -231,6 +231,8 @@ input.code-in { font: 700 28px var(--head); letter-spacing: .5em; text-align: ce
 
 /* ---------- сторінка ---------- */
 .wrap { width: 100%; max-width: 560px; margin: 0 auto; padding: 12px max(14px, env(safe-area-inset-right)) calc(118px + env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left)); }
+/* оновлення того самого екрана: анімації появи вже завершені, безкінечні йдуть далі */
+.quiet, .quiet *, .quiet *::before, .quiet *::after { animation-delay: -30s !important; }
 .screen-in { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; animation: slap .5s var(--ease) both; transform-origin: 50% 0; }
 .work-heading { display: grid; gap: inherit; }
 @keyframes slap { 0% { opacity: 0; transform: translateY(-16px) rotate(-1.2deg) scale(1.02); } 65% { opacity: 1; transform: translateY(2px) rotate(.15deg); } 100% { transform: none; } }

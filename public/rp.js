@@ -126,6 +126,7 @@ const RP = (() => {
   function bindTvActions(root, s, send) {
     root.querySelectorAll('[data-host]').forEach(button => {
       button.onclick = () => runTurnAction(button, send, s, button.dataset.host);
+      if (button.dataset.host === 'next' && !('wait' in button.dataset)) coolNext(button);
     });
   }
   const chatButton = () => '<button type="button" class="r-chat-tab" data-rp-chat aria-label="Чат кімнати"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></svg><span id="rpChatBadge" class="r-badge" hidden></span></button>';
@@ -779,7 +780,7 @@ const RP = (() => {
       ['rpTalk', 'Окрема розповідь'], ['rpGroupTalk', 'Групова сцена (на мовця)'], ['rpAfter', 'Уточнення'],
       ['rpDiscuss', 'Обговорення'], ['vote', 'Голосування'], ['guess', 'Шанс убивці'],
       ['verdict', 'Оцінка здогадки'], ['rpExtra', 'Додатковий раунд (на мовця)']];
-    return `<details class="r-record r-lobby-setting">
+    return `<details class="r-record r-lobby-setting" data-setting-group="Темп">
       <summary><span>Темп</span><small class="r-pace-current">${pace[1]}</small></summary>
       <div class="r-pace">${paces.map(([value, label]) => `<button class="r-ticket" aria-pressed="${pace[0] === value}" ${s.amHost ? `data-pace="${value}"` : 'disabled'}>${label}</button>`).join('')}</div>
     </details>
@@ -791,7 +792,7 @@ const RP = (() => {
     ${s.rpTimes ? `<details class="r-record r-lobby-setting" data-setting-group="Час на кожен етап"><summary>Час на кожен етап</summary>
       <dl class="r-stage-times">${times.map(([key, label]) => `<div><dt>${label}</dt><dd>${fmtSec(s.rpTimes[key])}</dd></div>`).join('')}</dl>
     </details>` : ''}
-    <details class="r-record r-lobby-setting r-lobby-rules"><summary>Правила гри</summary>
+    <details class="r-record r-lobby-setting r-lobby-rules" data-setting-group="Правила гри"><summary>Правила гри</summary>
       ${rulesText()}
     </details>`;
   }

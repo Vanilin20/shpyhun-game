@@ -32,7 +32,7 @@
 // /screen?r=КОД      — показати вже створену кімнату (ведучий грає з телефона)
 $('#ringSlot').innerHTML = Timer.html();
 const urlRoom = normalizeRoomCode(new URLSearchParams(location.search).get('r'));
-let lastPhaseKey = '', lastFootKey = '';
+let lastPhaseKey = '', lastFootKey = '', lastTurnKey = '';
 let ROOM = '', KEY = '', st = null, live = null, lastKey = '', urlIdx = 0;
 let newRoomMode = store.get('spy_home_mode') === 'roleplay' ? 'roleplay' : 'classic';
 let leavingScreen = false;
@@ -129,7 +129,7 @@ function open(code) {
   ROOM = code; KEY = store.get('spy_screen_key_' + code) || (saved?.room === code ? saved.key : '') || '';
   history.replaceState(null, '', '/screen?r=' + code);
   if (live) live.stop();
-  lastKey = ''; lastPhaseKey = ''; lastFootKey = '';
+  lastKey = ''; lastPhaseKey = ''; lastFootKey = ''; lastTurnKey = '';
   live = Live({
     room: ROOM, key: KEY,
     onState: v => {
@@ -268,9 +268,9 @@ function renderRpLobby() {
   lastKey = key; lastPhaseKey = '';
   const extra = '<div class="r-lrow r-evid-btns"><button class="r-chalk-go" id="shareBtn">Поділитися</button><button class="r-chalk-go" id="copyBtn">Скопіювати</button></div>' +
     (isLocalHost && (s.lanUrls || []).length > 1 ? '<button class="r-link r-invite-alternate" id="nextUrl">Телефони не відкривають? Інша адреса</button>' : '');
-  const entering = !root.querySelector('.r-tv-lobby-view');
+  const entering = !root.querySelector('.r-tv-lobby-view, .page-lobby');
   const openSettings = R.openSettings(root);
-  root.innerHTML = `<div class="rpv tv r-tv-lobby-view${entering ? ' r-enter' : ''}">${RP.tvLobby(s, link, extra)}</div>`;
+  root.innerHTML = `<div class="rpv tv r-tv-lobby-view${entering ? ' r-enter' : ' quiet'}">${RP.tvLobby(s, link, extra)}</div>`;
   R.restoreSettings(root, openSettings);
   fitTv();
   bindRpLobbyControls(root, s);
@@ -324,7 +324,7 @@ function render() {
   if (rpLobby) return renderRpLobby();
   if (rpOn) return renderRp();
   $('#codeChip').textContent = s.code;
-  $('#themeChip').textContent = s.theme ? `❧ Рубрика: ${s.theme} ❧` : '❧ Збір товариства ❧';
+  $('#themeChip').textContent = s.theme ? `❧ Тема: ${s.theme} ❧` : '❧ Збір товариства ❧';
   $('#stripL').textContent = PHASE_NAME[s.phase] || 'Вечірній випуск';
   if (s.phase === 'lobby') syncLobbySilhouettes($('#main'), s.players);
   const key = JSON.stringify([s.paused, s.pausedLeft, s.game, s.phase, s.stage, s.qi, s.idx, s.turnId, s.target, s.qa, s.named, s.notice, s.cands, s.voteNo, s.guess, s.guessBy, s.phase === 'verdict' ? s.endsAt : null, s.done.length, s.favNeed, s.items, s.res, s.end, urlIdx, s.screenHost, s.amHost, s.settings, s.players.map(p => p.score), Sound.on,
@@ -334,10 +334,12 @@ function render() {
     lastKey = key;
     const pk = s.game + s.phase + (s.stage || '');
     const fresh = pk !== lastPhaseKey; lastPhaseKey = pk;
+    const turnKey = [pk, s.code, s.qi, s.idx, s.turnId, s.target, s.voteNo].join();
+    const quiet = turnKey === lastTurnKey || (s.phase === 'lobby' && !!$('#main > .r-tv-lobby-view')); lastTurnKey = turnKey;   // той самий хід — без анімації появи
     const openSettings = fresh ? [] : R.openSettings($('#main'));
     const archiveOpen = !fresh && !!$('#main details.archive[open]');
     const longVoteNames = s.phase === 'vote' && s.players.length > 6 && s.players.some(p => dn(p).length > 32);
-    $('#main').innerHTML = `<div class="screen-in page-${s.phase}${longVoteNames ? ' vote-long-names' : ''}">${s.phase !== 'lobby' && s.phase !== 'end' ? R.progress(s) : ''}${view()}</div>`;
+    $('#main').innerHTML = `<div class="screen-in${quiet ? ' quiet' : ''} page-${s.phase}${longVoteNames ? ' vote-long-names' : ''}">${s.phase !== 'lobby' && s.phase !== 'end' ? R.progress(s) : ''}${view()}</div>`;
     R.restoreSettings($('#main'), openSettings);
     if (archiveOpen && $('#main details.archive')) $('#main details.archive').open = true;
     $('#main').querySelectorAll('[data-kick]').forEach(b => b.onclick = () => act('kick', { target: b.dataset.kick }));
