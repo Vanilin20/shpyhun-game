@@ -216,7 +216,7 @@ const RP = (() => {
       case 'rpIntro':
         return `${hud(caseL, `${n} гравців`, { tools: false })}${ransom('Зачин', 34, 'margin-top:8px')}
           ${paper('tack', `<div class="r-typed" style="font-size:17px">${dropcap(rp.intro)}</div>`, { r: -1.2, label: 'для всіх', st: 'margin-top:14px' })}
-          ${foot(`<div class="r-hint" style="margin:0 0 14px">Прочитайте вголос, щоб чули всі.</div>${s.amHost ? btn('Роздати посвідчення', 'data-rp="next"') : '<div class="r-mono">Ведучий роздасть посвідчення.</div>'}`)}`;
+          ${foot(`<div class="r-hint" style="margin:0 0 14px">${remote(s) ? 'Прочитайте зачин.' : 'Прочитайте вголос, щоб чули всі.'}</div>${s.amHost ? btn('Роздати посвідчення', 'data-rp="next"') : '<div class="r-mono">Ведучий роздасть посвідчення.</div>'}`)}`;
       case 'roles': {
         if (step.game !== s.game) step = { game: s.game, dossier: false };
         if (m.mine) return `${hud(caseL, '')}${dossierCover(idCard(s, m))}<div class="r-grow"></div>
@@ -264,7 +264,7 @@ const RP = (() => {
       case 'rpExtra': {
         const mine = cur === m.id;
         return `${hud('Додатковий раунд', `${s.idx + 1} / ${s.order.length}`, { rec: true, paused: s.paused })}${notice(s)}
-          <div class="r-sp"><div class="r-pw">${pola(s, cur, { w: mine ? 96 : 130, h: mine ? 66 : 108, r: -4, meId: m.id })}</div><div style="min-width:0">${dymo(mine ? 'твій хід' : 'зараз говорить')}<div class="r-who">${esc(roleOf(s, cur))}</div></div></div>
+          <div class="r-sp"><div class="r-pw">${pola(s, cur, { w: mine ? 96 : 130, h: mine ? 66 : 108, r: -4, meId: m.id })}</div><div style="min-width:0">${dymo(mine ? 'твій хід' : remote(s) ? 'зараз пише' : 'зараз говорить')}<div class="r-who">${esc(roleOf(s, cur))}</div></div></div>
           ${paper('tack', `<div class="r-narr">${esc(quote(rp.extra.host))}</div>`, { r: 1, label: 'ведучий', labelTop: 4, st: 'margin-top:4px' })}
           ${out(m)}${remote(s) ? `<div class="r-hint">${mine ? 'Напиши в чаті, а тоді натисни.' : TXT.chat}</div>` : mine ? '' : `<div class="r-hint">${TXT.listen}</div>`}
           ${phoneControls(s, mine ? btn('Я закінчив', 'data-rp="done"') : hostSkip(s, 'Далі →'))}`;
@@ -368,7 +368,7 @@ const RP = (() => {
       case 'rpIntro':
         return tvPage(H('Зачин'), `${ransom('Зачин', 60)}
           <div class="r-tv-intro">${paper('tack', `<div class="r-typed">${dropcap(rp.intro)}</div>`, { r: -1, label: 'для всіх' })}
-          <p class="r-hint r-center">Прочитайте вголос, щоб чули всі.</p></div>`,
+          <p class="r-hint r-center">${remote(s) ? 'Прочитайте зачин.' : 'Прочитайте вголос, щоб чули всі.'}</p></div>`,
           s.amHost ? btn('Роздати посвідчення', 'data-host="next"') : '');
       case 'roles':
         return tvPage(H('Посвідчення', `прочитали ${doneOf(s, ids)}`), `${ransom('Посвідчення', 56)}
@@ -612,7 +612,8 @@ const RP = (() => {
     el.querySelector('textarea').placeholder = 'Що ти вже зрозумів про місце?';
     peek(el);
   }
-  const peek = el => { const t = el.querySelector('textarea').value.trim().split('\n').pop(); el.querySelector('.nt span').textContent = t || 'нотатки…'; };
+  // згорнуті нотатки не показують тексту: його міг би прочитати сусід
+  const peek = el => { el.querySelector('.nt span').textContent = 'нотатки…'; };
 
   // досьє ще раз (кнопка «досьє» в шапці)
   function showDossier(s, m, leave, hold, opener) {
